@@ -1,0 +1,11 @@
+[
+    {
+        "modid": "skyoverlays",
+        "name": "Sky Overlays",
+        "description": "Animated skies you can pick from: flowing color, nebulae, auroras, galaxies, meteors and more. Type /skyoverlay.",
+        "version": "${version}",
+        "mcversion": "1.8.9",
+        "url": "https://github.com/BestCapybara/SkyOverlays",
+        "authorList": ["BestCapybara"]
+    }
+]

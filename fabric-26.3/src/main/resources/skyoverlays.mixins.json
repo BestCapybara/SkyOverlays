@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.skyoverlays.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["FogRendererMixin", "GameRendererMixin", "LevelRendererMixin", "SkyRendererMixin"],
+  "injectors": { "defaultRequire": 1 }
+}

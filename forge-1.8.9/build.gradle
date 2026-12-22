@@ -1,0 +1,48 @@
+plugins {
+    id 'java'
+    id 'gg.essential.loom' version '0.10.0.+'
+    id 'dev.architectury.architectury-pack200' version '0.1.3'
+}
+
+version = project.mod_version
+group = 'dev.skyoverlays'
+archivesBaseName = 'SkyOverlays'
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(8)
+}
+
+loom {
+    forge {
+        pack200Provider = new dev.architectury.pack200.java.Pack200Adapter()
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.8.9'
+    mappings 'de.oceanlabs.mcp:mcp_stable:22-1.8.9'
+    forge 'net.minecraftforge:forge:1.8.9-11.15.1.2318-1.8.9'
+}
+
+// Code, shaders and fonts that the 26.3 mod uses too.
+sourceSets.main.java.srcDir '../common/java'
+
+// -PclientTest adds a script that plays through the mod, saves screenshots and quits. Never release that jar.
+if (project.hasProperty('clientTest')) {
+    sourceSets.main.java.srcDir 'src/clienttest/java'
+}
+
+processResources {
+    from('../common/shaders') { into 'assets/skyoverlays/shaders' }
+    from('../common/fonts') { into 'assets/skyoverlays/fonts' }
+    inputs.property 'version', project.version
+    filesMatching('mcmod.info') { expand 'version': project.version }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

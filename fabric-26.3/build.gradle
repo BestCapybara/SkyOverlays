@@ -1,0 +1,67 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19.6'
+}
+
+version = project.mod_version
+group = 'dev.skyoverlays'
+
+base {
+    archivesName = 'SkyOverlays'
+}
+
+repositories {
+    maven {
+        url = 'https://maven.terraformersmc.com/releases'
+        content { includeGroup 'com.terraformersmc' }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") { transitive = false }
+}
+
+// ./gradlew runClientGameTest opens a real client, checks every sky and saves screenshots.
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'skyoverlays-test'
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
+}
+
+// Optional: -PtestPart=skies|menus, -PgraphicsBackend=vulkan, and -PtestMods=<folder> to test next to other mods.
+loom.runs.named('clientGameTest') {
+    if (project.hasProperty('graphicsBackend')) {
+        programArgs '--graphicsBackend', project.graphicsBackend
+    }
+    if (project.hasProperty('testPart')) {
+        vmArg "-Dskyoverlays.testPart=${project.testPart}"
+    }
+    if (project.hasProperty('testMods')) {
+        vmArg "-Dfabric.addMods=${project.testMods}"
+    }
+}
+
+java {
+    toolchain { languageVersion = JavaLanguageVersion.of(25) }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 25
+}
+
+// Code, shaders and fonts that the 1.8.9 mod uses too.
+sourceSets.main.java.srcDir '../common/java'
+
+processResources {
+    from('../common/shaders') { into 'assets/skyoverlays/shaders/include' }
+    from('../common/fonts') { into 'assets/skyoverlays/fonts' }
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand 'version': project.version }
+}

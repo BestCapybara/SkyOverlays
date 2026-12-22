@@ -1,0 +1,232 @@
+package dev.skyoverlays;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParseException;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class SkyConfig {
+    public enum Blend {
+        COVER("Cover"), GLOW("Glow");
+
+        public final String label;
+
+        Blend(String label) {
+            this.label = label;
+        }
+    }
+
+    /** How much smaller than the screen the soft part of the sky is drawn. Stars are always full size. */
+    public enum Quality {
+        LOW("Low", 4), MEDIUM("Medium", 3), HIGH("High", 2), FULL("Full", 1);
+
+        public final String label;
+        public final int divisor;
+
+        Quality(String label, int divisor) {
+            this.label = label;
+            this.divisor = divisor;
+        }
+    }
+
+    /** A theme the player made and named. */
+    public static final class Preset {
+        public String name;
+        public int[] colors;
+
+        public Preset(String name, int[] colors) {
+            this.name = name;
+            this.colors = colors;
+        }
+    }
+
+    /** Uses the theme that suits the sky. */
+    public static final String MATCH_SKY = "STYLE";
+    public static final String CUSTOM = "CUSTOM";
+    private static final String PRESET = "preset:";
+    /** Settings in one shader block, as four floats each. Matches params.glsl. */
+    public static final int PARAM_VECTORS = 9;
+
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+
+    private transient Path file;
+
+    public boolean enabled = true;
+    public SkyStyle style = SkyStyle.FLOW;
+    /** MATCH_SKY, CUSTOM, "preset:name", or the id of a built-in theme. */
+    public String palette = MATCH_SKY;
+    public int[] customColors = {0x1E1A3C, 0x5B4AA6, 0xA590FF, 0xE6D2FF};
+    public List<Preset> presets = new ArrayList<>();
+    public Blend blend = Blend.COVER;
+    public Quality quality = Quality.HIGH;
+    public float opacity = 1.0F;
+    public float speed = 1.0F;
+    public float brightness = 1.0F;
+    public float scale = 1.0F;
+    public float stars = 1.0F;
+    public boolean sunAndMoon = true;
+    public boolean vanillaStars = false;
+    public boolean clouds = false;
+    public boolean tintFog = true;
+    public boolean overworld = true;
+    public boolean nether = true;
+    public boolean end = true;
+    public boolean minecraftMenu = false;
+
+    public static SkyConfig load(Path file) {
+        SkyConfig config = null;
+        if (Files.exists(file)) {
+            try {
+                config = GSON.fromJson(new String(Files.readAllBytes(file), StandardCharsets.UTF_8), SkyConfig.class);
+            } catch (IOException | JsonParseException e) {
+                System.err.println("[Sky Overlays] Could not read " + file + ", using defaults: " + e);
+            }
+        }
+        if (config == null) {
+            config = new SkyConfig();
+        }
+        config.file = file;
+        config.repair();
+        return config;
+    }
+
+    public void save() {
+        try {
+            Path temp = file.resolveSibling(file.getFileName() + ".tmp");
+            Files.write(temp, GSON.toJson(this).getBytes(StandardCharsets.UTF_8));
+            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            System.err.println("[Sky Overlays] Could not save " + file + ": " + e);
+        }
+    }
+
+    /** Fixes values a hand-edited file can get wrong. Unknown enum names load as null. */
+    private void repair() {
+        SkyConfig fresh = new SkyConfig();
+        if (style == null) style = fresh.style;
+        if (blend == null) blend = fresh.blend;
+        if (quality == null) quality = fresh.quality;
+        if (customColors == null || customColors.length != 4) customColors = fresh.customColors;
+        if (presets == null) presets = fresh.presets;
+        presets.removeIf(p -> p == null || p.name == null || p.colors == null || p.colors.length != 4);
+        if (palette == null || !palette.equals(MATCH_SKY) && !palette.equals(CUSTOM) && Themes.get(palette) == null && activePreset() == null) {
+            palette = MATCH_SKY;
+        }
+        opacity = clamp(opacity, 0.0F, 1.0F);
+        speed = clamp(speed, 0.0F, 4.0F);
+        brightness = clamp(brightness, 0.2F, 2.0F);
+        scale = clamp(scale, 0.4F, 3.0F);
+        stars = clamp(stars, 0.0F, 2.0F);
+    }
+
+    /** NaN becomes the lower bound. */
+    private static float clamp(float value, float min, float max) {
+        return value >= min ? Math.min(value, max) : min;
+    }
+
+    public static String presetId(String name) {
+        return PRESET + name;
+    }
+
+    /** The saved preset in use, or null. */
+    public Preset activePreset() {
+        if (palette.startsWith(PRESET)) {
+            for (Preset preset : presets) {
+                if (presetId(preset.name).equals(palette)) {
+                    return preset;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Saves the custom colors under a name and switches to it. The same name is overwritten. */
+    public void savePreset(String name) {
+        Preset saved = null;
+        for (Preset preset : presets) {
+            if (preset.name.equalsIgnoreCase(name)) {
+                saved = preset;
+            }
+        }
+        if (saved == null) {
+            saved = new Preset(name, null);
+            presets.add(saved);
+        }
+        saved.name = name;
+        saved.colors = customColors.clone();
+        palette = presetId(name);
+    }
+
+    /** Removes a preset. If it was in use its colors stay as the custom ones, so the sky does not change. */
+    public void deletePreset(Preset preset) {
+        if (activePreset() == preset) {
+            customColors = preset.colors.clone();
+            palette = CUSTOM;
+        }
+        presets.remove(preset);
+    }
+
+    public int[] colors(SkyStyle forStyle) {
+        if (palette.equals(CUSTOM)) {
+            return customColors.clone();
+        }
+        Preset preset = activePreset();
+        if (preset != null) {
+            return preset.colors.clone();
+        }
+        Theme theme = Themes.get(palette);
+        return (theme != null ? theme : Themes.get(forStyle.theme)).colors();
+    }
+
+    /** What distant terrain fades to, 0 to 1 per channel. */
+    public float[] fogColor(SkyStyle forStyle) {
+        int[] colors = colors(forStyle);
+        int c = Theme.mix(colors[0], colors[1], forStyle.fogLevel);
+        return new float[]{
+            Math.min((c >> 16 & 255) / 255.0F * brightness, 1.0F),
+            Math.min((c >> 8 & 255) / 255.0F * brightness, 1.0F),
+            Math.min((c & 255) / 255.0F * brightness, 1.0F)
+        };
+    }
+
+    /** Vanilla fog color blended with the sky's. */
+    public float[] tintFog(float red, float green, float blue) {
+        float[] vanilla = {red, green, blue};
+        float[] tint = fogColor(style);
+        for (int i = 0; i < 3; i++) {
+            tint[i] = blend == Blend.GLOW
+                ? Math.min(vanilla[i] + tint[i] * opacity, 1.0F)
+                : vanilla[i] + (tint[i] - vanilla[i]) * opacity;
+        }
+        return tint;
+    }
+
+    /** Everything the shaders need. Radius rounds the corners of a preview, in pixels. */
+    public float[] params(SkyStyle forStyle, int width, int height, boolean preview, float radius) {
+        float[] fog = fogColor(forStyle);
+        float[] out = new float[PARAM_VECTORS * 4];
+        int[] colors = colors(forStyle);
+        put(out, 0, (float) SkyClock.animated(), (float) SkyClock.elapsed(), scale, preview ? 1.0F : opacity);
+        put(out, 1, brightness, forStyle.stars * stars, forStyle.meteors, !preview && blend == Blend.GLOW ? 1.0F : 0.0F);
+        put(out, 2, 1.0F / width, 1.0F / height, width, height);
+        put(out, 3, fog[0], fog[1], fog[2], tintFog ? 0.85F : 0.0F);
+        put(out, 4, radius, 0.0F, 0.0F, 0.0F);
+        for (int i = 0; i < 4; i++) {
+            put(out, 5 + i, (colors[i] >> 16 & 255) / 255.0F, (colors[i] >> 8 & 255) / 255.0F, (colors[i] & 255) / 255.0F, 1.0F);
+        }
+        return out;
+    }
+
+    private static void put(float[] out, int vector, float x, float y, float z, float w) {
+        out[vector * 4] = x;
+        out[vector * 4 + 1] = y;
+        out[vector * 4 + 2] = z;
+        out[vector * 4 + 3] = w;
+    }
+}

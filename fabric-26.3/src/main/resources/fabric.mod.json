@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "skyoverlays",
+  "version": "${version}",
+  "name": "Sky Overlays",
+  "description": "Animated skies you can pick from: flowing color, nebulae, auroras, galaxies, meteors and more.",
+  "authors": ["BestCapybara"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.skyoverlays.SkyOverlays"],
+    "modmenu": ["dev.skyoverlays.ModMenuEntry"]
+  },
+  "mixins": ["skyoverlays.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "suggests": { "modmenu": "*" }
+}
