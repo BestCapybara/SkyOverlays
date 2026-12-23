@@ -7,6 +7,7 @@ import com.mojang.renderpearl.api.pipeline.ColorTargetState;
 import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.pipeline.UniformType;
 import com.mojang.renderpearl.api.textures.FilterMode;
+import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
@@ -65,6 +66,7 @@ public final class PlayerPaint {
     /** The part being submitted right now, if it is painted. */
     private static SkyConfig.@Nullable Part part;
     private static int outline;
+    private static @Nullable BodyMapping mapping;
 
     private PlayerPaint() {
     }
@@ -108,9 +110,10 @@ public final class PlayerPaint {
     }
 
     /** Everything submitted until {@link #end} belongs to this part. */
-    public static void begin(SkyConfig.@Nullable Part next, int outlineColor) {
+    public static void begin(SkyConfig.@Nullable Part next, int outlineColor, PoseStack pose, boolean isHurt) {
         part = next != null && picture != null && SkyOverlays.config().paints(next) ? next : null;
         outline = outlineColor;
+        mapping = part == null ? null : BodyMapping.from(pose, settings(isHurt));
     }
 
     public static void end() {
@@ -119,6 +122,10 @@ public final class PlayerPaint {
 
     public static boolean painting() {
         return part != null;
+    }
+
+    public static @Nullable BodyMapping mapping() {
+        return mapping;
     }
 
     public static int outline() {
@@ -143,12 +150,10 @@ public final class PlayerPaint {
                 .createRenderSetup()));
     }
 
-    /** The settings travel in the vertex color, which this shader does not need for anything else. */
-    public static int settings() {
+    /** 16 bits: five for the detail, seven for the size, then hurt, fixed to the screen, and glow. */
+    private static int settings(boolean isHurt) {
         SkyConfig config = SkyOverlays.config();
-        int detail = Math.round(config.playerDetail * 255.0F);
-        int scale = Math.round(config.playerScale / 3.0F * 255.0F);
-        int flags = (config.playerPattern == SkyConfig.Pattern.SCREEN ? 170 : 0) + (config.playerGlow ? 85 : 0);
-        return 0xFF000000 | detail << 16 | scale << 8 | flags;
+        return Math.round(config.playerDetail * 31.0F) << 11 | Math.round(config.playerScale / 3.0F * 127.0F) << 4
+            | (isHurt ? 4 : 0) | (config.playerPattern == SkyConfig.Pattern.SCREEN ? 2 : 0) | (config.playerGlow ? 1 : 0);
     }
 }

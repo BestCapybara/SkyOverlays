@@ -93,6 +93,9 @@ public final class SkyClientTest {
         if (part.equals("all") || part.equals("player")) {
             player(config);
         }
+        if (part.equals("all") || part.equals("hand")) {
+            hand(config);
+        }
     }
 
     private void skies(SkyConfig config) throws Exception {
@@ -219,6 +222,59 @@ public final class SkyClientTest {
         mc.gameSettings.hideGUI = false;
     }
 
+    private void hand(SkyConfig config) throws Exception {
+        chat("/gamemode 1");
+        chat("/tp @a 0 4 0 40 10");
+        chat("/clear");
+        chat("/gamerule sendCommandFeedback false");
+        config.style = SkyStyle.NEBULA;
+        Thread.sleep(12000);
+        BufferedImage plain = shot("hand-off");
+        config.handChams = true;
+        Thread.sleep(500);
+        BufferedImage arm = shot("hand-arm");
+        check(lowerRight(plain, arm) > 0.01, "The arm was not painted");
+        check(difference(plain, arm, 0.0, 0.4, 0.6, 0.85) < 0.01, "More than the hand was painted");
+        chat("/replaceitem entity @p slot.hotbar.0 minecraft:diamond_sword 1 0 {ench:[{id:16,lvl:1}]}");
+        Thread.sleep(1200);
+        BufferedImage sword = shot("hand-sword");
+        Thread.sleep(700);
+        check(lowerRight(sword, shot("hand-sword-later")) > 0.001, "The hand does not move");
+        config.handPattern = SkyConfig.HandPattern.HAND;
+        shot("hand-follows");
+        config.handPattern = SkyConfig.HandPattern.WORLD;
+        shot("hand-world");
+        config.handPattern = SkyConfig.HandPattern.SCREEN;
+        chat("/replaceitem entity @p slot.hotbar.0 minecraft:grass");
+        config.handMatchesSky = false;
+        config.handStyle = SkyStyle.INFERNO;
+        config.handPalette = "OCEAN";
+        config.handLineColor = SkyConfig.LineColor.RAINBOW;
+        Thread.sleep(1200);
+        shot("hand-block-own");
+        config.handFill = 0.0F;
+        config.handDetail = 0.0F;
+        shot("hand-only-outline");
+        config.handDetail = 1.0F;
+        config.handLineOpacity = 0.0F;
+        BufferedImage bare = shot("hand-nothing");
+        config.handFill = 0.95F;
+        config.handDetail = 0.25F;
+        config.handLineOpacity = 1.0F;
+        config.handLineColor = SkyConfig.LineColor.THEME;
+        config.handGlowSize = 40.0F;
+        config.handLineWidth = 12.0F;
+        config.handMatchesSky = true;
+        check(lowerRight(bare, shot("hand-wide-glow")) > 0.01, "The hand is no longer painted");
+        config.handGlowSize = 14.0F;
+        config.handLineWidth = 2.5F;
+        config.handChams = false;
+    }
+
+    private static double lowerRight(BufferedImage a, BufferedImage b) {
+        return difference(a, b, 0.6, 1.0, 0.5, 0.95);
+    }
+
     private void menus(SkyConfig config) throws Exception {
         config.style = SkyStyle.FLOW;
         call(() -> {
@@ -264,7 +320,7 @@ public final class SkyClientTest {
         click(110, 230);
         check(config.style == SkyStyle.STORM, "Search then click chose " + config.style);
 
-        click(160, 94);
+        click(136, 94);
         Thread.sleep(500);
         shot("menu-colors");
         // The second theme
@@ -315,7 +371,7 @@ public final class SkyClientTest {
         config.palette = SkyConfig.MATCH_SKY;
 
         // The player tab, first with the sky's own look, then with another
-        click(243, 94);
+        click(202, 94);
         Thread.sleep(500);
         shot("menu-player");
         for (int row = 0; row < 3; row++) {
@@ -330,7 +386,20 @@ public final class SkyClientTest {
         config.playerMatchesSky = true;
         config.paintCape = config.paintArmor = config.paintBody = false;
 
-        click(320, 94);
+        // The hand tab
+        click(268, 94);
+        Thread.sleep(500);
+        shot("menu-hand");
+        click(200, 173);
+        check(config.handChams, "The hand switch did nothing");
+        click(200, 217);
+        check(!config.handMatchesSky, "The hand's match switch did nothing");
+        Thread.sleep(500);
+        shot("menu-hand-own");
+        config.handChams = false;
+        config.handMatchesSky = true;
+
+        click(333, 94);
         Thread.sleep(500);
         shot("menu-options");
         click(40, 175);
@@ -344,7 +413,7 @@ public final class SkyClientTest {
 
         Thread.sleep(300);
         shot("minecraft-options");
-        clickGui(40, 28);
+        clickGui(26, 28);
         clickGui(100, 50);
         for (int i = 0; i < 6; i++) {
             key(KeyEvent.VK_BACK_SPACE);
@@ -353,7 +422,7 @@ public final class SkyClientTest {
         shot("minecraft-skies");
         clickGui(60, 85);
         check(config.style == SkyStyle.FLOW, "Minecraft menu chose " + config.style);
-        clickGui(85, 28);
+        clickGui(68, 28);
         clickGui(100, 50);
         for (int i = 0; i < 7; i++) {
             key(KeyEvent.VK_BACK_SPACE);
@@ -382,7 +451,7 @@ public final class SkyClientTest {
         check(config.menuX == 0.0F && config.menuY == 0.0F, "The menu left the screen: " + config.menuX + ", " + config.menuY);
         shot("menu-corner");
 
-        click(320, 94);
+        click(333, 94);
         robot.mouseWheel(30);
         Thread.sleep(1200);
         double[] slider = modern(200, 366);

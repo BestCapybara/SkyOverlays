@@ -37,6 +37,8 @@ final class SkyRenderer {
     private static final int PLAYER_SIZE = 1024;
     private static final Layer PLAYER = new Layer();
     private static final Layer PLAYER_PICTURE = new Layer();
+    private static final Layer HAND = new Layer();
+    private static final Layer HAND_PICTURE = new Layer();
 
     private static Program composite;
     private static Boolean supported;
@@ -74,7 +76,7 @@ final class SkyRenderer {
     static void drawWorld(SkyStyle style) {
         Minecraft mc = Minecraft.getMinecraft();
         SkyConfig config = SkyOverlaysForge.config();
-        SkyClock.advance(config.speed);
+        SkyClock.advance(config);
         draw(WORLD, style, config.params(style, mc.displayWidth, mc.displayHeight, false, 0), 0, 0, mc.displayWidth, mc.displayHeight, config.quality.divisor, false, null);
     }
 
@@ -84,15 +86,23 @@ final class SkyRenderer {
             return;
         }
         SkyConfig config = SkyOverlaysForge.config();
-        SkyClock.advance(config.speed);
+        SkyClock.advance(config);
         drawFixed(radius < 0 ? BACKDROP : PREVIEW, style, config.params(style, w, h, true, Math.max(radius, 0)), x, y, w, h, 2, clipped, null);
     }
 
     /** The sky that is painted on the player. */
     static void drawPlayerPicture() {
         SkyConfig config = SkyOverlaysForge.config();
-        SkyClock.advance(config.speed);
+        SkyClock.advance(config);
         drawFixed(PLAYER, config.playerSky(), config.playerParams(PLAYER_SIZE), 0, 0, PLAYER_SIZE, PLAYER_SIZE, Math.max(config.quality.divisor, 2), false, PLAYER_PICTURE);
+    }
+
+    /** The sky that is painted on the first-person hand. */
+    static int drawHandPicture() {
+        SkyConfig config = SkyOverlaysForge.config();
+        SkyClock.advance(config);
+        drawFixed(HAND, config.handSky(), config.handPictureParams(PLAYER_SIZE), 0, 0, PLAYER_SIZE, PLAYER_SIZE, Math.max(config.quality.divisor, 2), false, HAND_PICTURE);
+        return HAND_PICTURE.texture;
     }
 
     /** -1 until there is a picture. */
@@ -187,7 +197,7 @@ final class SkyRenderer {
         GlStateManager.enableCull();
     }
 
-    private static void bindScreen(Minecraft mc) {
+    static void bindScreen(Minecraft mc) {
         if (OpenGlHelper.isFramebufferEnabled()) {
             mc.getFramebuffer().bindFramebuffer(false);
         } else {
@@ -225,7 +235,7 @@ final class SkyRenderer {
             }
             return Program.join(Program.read(vertex), fragment.toString());
         } catch (IOException e) {
-            SkyOverlaysForge.LOGGER.error("The shader for the player does not work on this computer, so the player is not painted", e);
+            SkyOverlaysForge.LOGGER.error("A shader does not work on this computer, so the player or the hand is not painted", e);
             return -1;
         }
     }
@@ -297,9 +307,9 @@ final class SkyRenderer {
     }
 
     /** A small off-screen image, half-float where possible so that bright spots are not cut off. */
-    private static final class Layer {
+    static final class Layer {
         private int framebuffer = -1;
-        private int texture = -1;
+        int texture = -1;
         private int width;
         private int height;
 

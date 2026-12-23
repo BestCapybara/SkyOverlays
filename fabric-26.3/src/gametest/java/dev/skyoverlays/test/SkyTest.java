@@ -58,6 +58,9 @@ public final class SkyTest implements FabricClientGameTest {
             if (part.equals("all") || part.equals("player")) {
                 testPlayer(config, world);
             }
+            if (part.equals("all") || part.equals("hand")) {
+                testHand(config, world);
+            }
         }
     }
 
@@ -161,6 +164,58 @@ public final class SkyTest implements FabricClientGameTest {
         context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
     }
 
+    private void testHand(SkyConfig config, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode creative @a");
+        world.getServer().runCommand("tp @a 0 -60 0 40 10");
+        config.style = SkyStyle.NEBULA;
+        context.waitTicks(30);
+        Path plain = shot("hand-off");
+        config.handChams = true;
+        Path arm = shot("hand-arm");
+        check(lowerRight(plain, arm) > 0.01, "The arm was not painted");
+        check(difference(plain, arm, 0.0, 0.4, 0.6, 0.85) < 0.01, "More than the hand was painted");
+        world.getServer().runCommand("item replace entity @a weapon.mainhand with diamond_sword[enchantments={sharpness:1}]");
+        world.getServer().runCommand("item replace entity @a weapon.offhand with shield");
+        context.waitTicks(20);
+        Path sword = shot("hand-sword-shield");
+        context.waitTicks(20);
+        check(lowerRight(sword, shot("hand-sword-later")) > 0.001, "The hand does not move");
+        config.handPattern = SkyConfig.HandPattern.HAND;
+        shot("hand-follows");
+        config.handPattern = SkyConfig.HandPattern.WORLD;
+        shot("hand-world");
+        config.handPattern = SkyConfig.HandPattern.SCREEN;
+        world.getServer().runCommand("item replace entity @a weapon.mainhand with grass_block");
+        world.getServer().runCommand("item replace entity @a weapon.offhand with air");
+        config.handMatchesSky = false;
+        config.handStyle = SkyStyle.INFERNO;
+        config.handPalette = "OCEAN";
+        config.handLineColor = SkyConfig.LineColor.RAINBOW;
+        context.waitTicks(20);
+        shot("hand-block-own");
+        config.handFill = 0.0F;
+        config.handDetail = 0.0F;
+        shot("hand-only-outline");
+        config.handDetail = 1.0F;
+        config.handLineOpacity = 0.0F;
+        Path bare = shot("hand-nothing");
+        config.handFill = 0.95F;
+        config.handDetail = 0.25F;
+        config.handLineOpacity = 1.0F;
+        config.handLineColor = SkyConfig.LineColor.THEME;
+        config.handGlowSize = 40.0F;
+        config.handLineWidth = 12.0F;
+        config.handMatchesSky = true;
+        check(lowerRight(bare, shot("hand-wide-glow")) > 0.01, "The hand is no longer painted");
+        config.handGlowSize = 14.0F;
+        config.handLineWidth = 2.5F;
+        config.handChams = false;
+    }
+
+    private static double lowerRight(Path a, Path b) {
+        return difference(a, b, 0.6, 1.0, 0.5, 0.95);
+    }
+
     private void testMenus(SkyConfig config) {
         context.getInput().pressKey(InputConstants.KEY_K);
         context.waitTicks(3);
@@ -210,7 +265,7 @@ public final class SkyTest implements FabricClientGameTest {
         click(110, 230);
         check(config.style == SkyStyle.STORM, "Search then click chose " + config.style);
 
-        click(160, 94);
+        click(136, 94);
         context.waitTicks(10);
         shot("menu-colors");
         // The second theme
@@ -277,7 +332,7 @@ public final class SkyTest implements FabricClientGameTest {
         config.palette = SkyConfig.MATCH_SKY;
 
         // The player tab, first with the sky's own look, then with another
-        click(243, 94);
+        click(202, 94);
         context.waitTicks(10);
         shot("menu-player");
         for (int row = 0; row < 3; row++) {
@@ -292,7 +347,20 @@ public final class SkyTest implements FabricClientGameTest {
         config.playerMatchesSky = true;
         config.paintCape = config.paintArmor = config.paintBody = false;
 
-        click(320, 94);
+        // The hand tab
+        click(268, 94);
+        context.waitTicks(10);
+        shot("menu-hand");
+        click(200, 173);
+        check(config.handChams, "The hand switch did nothing");
+        click(200, 217);
+        check(!config.handMatchesSky, "The hand's match switch did nothing");
+        context.waitTicks(10);
+        shot("menu-hand-own");
+        config.handChams = false;
+        config.handMatchesSky = true;
+
+        click(333, 94);
         context.waitTicks(10);
         shot("menu-options");
         click(40, 175);
@@ -308,7 +376,7 @@ public final class SkyTest implements FabricClientGameTest {
     private void testMinecraftMenu(SkyConfig config) {
         context.waitTicks(3);
         shot("minecraft-options");
-        clickGui(40, 28);
+        clickGui(26, 28);
         shot("minecraft-skies");
         // The search from before is still there, so clear it.
         clickGui(100, 50);
@@ -319,7 +387,7 @@ public final class SkyTest implements FabricClientGameTest {
         shot("minecraft-skies-all");
         clickGui(60, 85);
         check(config.style == SkyStyle.FLOW, "Minecraft menu chose " + config.style);
-        clickGui(85, 28);
+        clickGui(68, 28);
         clickGui(100, 50);
         for (int i = 0; i < 7; i++) {
             context.getInput().pressKey(InputConstants.KEY_BACKSPACE);
@@ -348,7 +416,7 @@ public final class SkyTest implements FabricClientGameTest {
         check(config.menuX == 0.0F && config.menuY == 0.0F, "The menu left the screen: " + config.menuX + ", " + config.menuY);
         shot("menu-corner");
 
-        click(320, 94);
+        click(333, 94);
         context.getInput().scroll(-30);
         context.waitTicks(20);
         // The size slider and the center button are above the last switch.

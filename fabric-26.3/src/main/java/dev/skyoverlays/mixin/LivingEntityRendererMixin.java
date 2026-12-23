@@ -57,7 +57,7 @@ abstract class LivingEntityRendererMixin {
                                   int tint, UvMapping uv, int outline, Operation<Void> original) {
         boolean paint = skyoverlays$own && !((EntityRenderState) state).isInvisible;
         if (paint) {
-            PlayerPaint.begin(SkyConfig.Part.BODY, skyoverlays$outline);
+            PlayerPaint.begin(SkyConfig.Part.BODY, skyoverlays$outline, pose, ((LivingEntityRenderState) state).hasRedOverlay);
         }
         try {
             original.call(collector, model, state, pose, type, light, overlay, tint, uv, outline);
@@ -70,7 +70,7 @@ abstract class LivingEntityRendererMixin {
     private void skyoverlays$layer(RenderLayer<?, ?> layer, PoseStack pose, SubmitNodeCollector collector, int light, EntityRenderState state,
                                    float yRot, float xRot, Operation<Void> original) {
         if (skyoverlays$own) {
-            PlayerPaint.begin(PlayerPaint.partOf(layer), skyoverlays$outline);
+            PlayerPaint.begin(PlayerPaint.partOf(layer), skyoverlays$outline, pose, ((LivingEntityRenderState) state).hasRedOverlay);
         }
         try {
             original.call(layer, pose, collector, light, state, yRot, xRot);

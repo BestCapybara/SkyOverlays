@@ -15,6 +15,7 @@ layout(location = 2) in vec4 settings;
 layout(location = 3) in vec3 light;
 layout(location = 4) in vec4 overlayColor;
 layout(location = 5) in vec2 texCoord0;
+layout(location = 6) noperspective in vec2 onBody;
 
 layout(location = 0) out vec4 fragColor;
 
@@ -23,8 +24,8 @@ void main() {
     if (own.a < 0.1) {
         discard;
     }
-    float scale = settings.g * 3.0;
-    vec2 at = settings.b > 0.5 ? fromScreen(gl_FragCoord.xy, ScreenSize, scale) : fromModel(texCoord0, vec2(textureSize(Sampler0, 0)), scale);
+    float scale = settings.g;
+    vec2 at = settings.b > 0.5 ? fromScreen(gl_FragCoord.xy, ScreenSize, scale) : fromBody(onBody, scale);
     vec3 color = withDetail(texture(SkyPicture, at).rgb, own.rgb, settings.r) * light;
     color = mix(overlayColor.rgb, color, overlayColor.a);
     fragColor = apply_fog(vec4(color, 1.0) * ColorModulator, sphericalVertexDistance, cylindricalVertexDistance,

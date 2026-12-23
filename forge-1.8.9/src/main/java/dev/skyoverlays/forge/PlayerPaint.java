@@ -1,6 +1,7 @@
 package dev.skyoverlays.forge;
 
 import dev.skyoverlays.SkyConfig;
+import java.nio.FloatBuffer;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.AbstractClientPlayer;
@@ -20,7 +21,11 @@ import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.util.vector.Matrix4f;
+import org.lwjgl.util.vector.Vector4f;
 
 /**
  * Paints the player's own cape, armor and skin with a live picture of a sky. The game still draws them itself; a
@@ -34,7 +39,9 @@ public final class PlayerPaint {
 
     private int program = -1;
     private boolean broken;
-    private int paint, sizes, outline, shift, hurt;
+    private int paint, screen, outline, shift, hurt, body;
+    private float chestX, chestY, blockSize;
+    private final FloatBuffer buffer = BufferUtils.createFloatBuffer(16);
     private boolean painting;
     private boolean bodyPainted;
     /** Frames left in which the picture is still kept up to date. */
@@ -74,6 +81,7 @@ public final class PlayerPaint {
             return;
         }
         wrapLayers(event.renderer);
+        findBody(event);
         // The model comes right after this event, and the first layer right after the model.
         if (config().paintBody && !event.entityPlayer.isInvisible()) {
             bodyPainted = begin((EntityLivingBase) event.entityPlayer);
@@ -85,6 +93,27 @@ public final class PlayerPaint {
     public void afterPlayer(RenderPlayerEvent.Post event) {
         end();
         bodyPainted = false;
+    }
+
+    /** Where the chest is on the screen, and how many pixels a block is there. */
+    private void findBody(RenderPlayerEvent.Pre event) {
+        Matrix4f view = matrix(GL11.GL_MODELVIEW_MATRIX);
+        Matrix4f projection = matrix(GL11.GL_PROJECTION_MATRIX);
+        Vector4f up = Matrix4f.transform(view, new Vector4f(0.0F, 1.0F, 0.0F, 0.0F), null);
+        Vector4f chest = Matrix4f.transform(view, new Vector4f((float) event.x, (float) event.y + 0.94F, (float) event.z, 1.0F), null);
+        Matrix4f.transform(projection, chest, chest);
+        Minecraft mc = Minecraft.getMinecraft();
+        chestX = (chest.x / chest.w + 1.0F) * 0.5F * mc.displayWidth;
+        chestY = (chest.y / chest.w + 1.0F) * 0.5F * mc.displayHeight;
+        blockSize = Math.max(Math.abs(projection.m11 / chest.w) * up.length() * 0.5F * mc.displayHeight, 0.01F);
+    }
+
+    private Matrix4f matrix(int name) {
+        buffer.clear();
+        GL11.glGetFloat(name, buffer);
+        Matrix4f matrix = new Matrix4f();
+        matrix.load(buffer);
+        return matrix;
     }
 
     private void wrapLayers(RenderPlayer renderer) {
@@ -117,9 +146,10 @@ public final class PlayerPaint {
             GL20.glUniform1i(GL20.glGetUniformLocation(program, "Lightmap"), 1);
             GL20.glUniform1i(GL20.glGetUniformLocation(program, "SkyPicture"), PICTURE_UNIT);
             paint = GL20.glGetUniformLocation(program, "Paint");
-            sizes = GL20.glGetUniformLocation(program, "Sizes");
+            screen = GL20.glGetUniformLocation(program, "ScreenSize");
             outline = GL20.glGetUniformLocation(program, "Outline");
             shift = GL20.glGetUniformLocation(program, "Shift");
+            body = GL20.glGetUniformLocation(program, "Body");
             hurt = GL20.glGetUniformLocation(program, "Hurt");
         }
         SkyConfig config = config();
@@ -129,9 +159,10 @@ public final class PlayerPaint {
         GlStateManager.setActiveTexture(OpenGlHelper.defaultTexUnit);
         OpenGlHelper.glUseProgram(program);
         GL20.glUniform4f(paint, config.playerDetail, config.playerScale, config.playerPattern == SkyConfig.Pattern.SCREEN ? 1.0F : 0.0F, config.playerGlow ? 1.0F : 0.0F);
-        GL20.glUniform4f(sizes, 64.0F, 64.0F, mc.displayWidth, mc.displayHeight);
+        GL20.glUniform2f(screen, mc.displayWidth, mc.displayHeight);
         GL20.glUniform4f(outline, 0.0F, 0.0F, 0.0F, 0.0F);
         GL20.glUniform4f(shift, 0.0F, 0.0F, 0.0F, 0.0F);
+        GL20.glUniform3f(body, chestX, chestY, blockSize);
         GL20.glUniform1f(hurt, entity.hurtTime > 0 || entity.deathTime > 0 ? 0.3F : 0.0F);
         painting = true;
         return true;
@@ -214,8 +245,6 @@ public final class PlayerPaint {
             }
             try {
                 if (begin(entity)) {
-                    // Capes and armor are half as high as skins and heads.
-                    GL20.glUniform4f(sizes, 64.0F, (Object) layer instanceof LayerCustomHead ? 64.0F : 32.0F, Minecraft.getMinecraft().displayWidth, Minecraft.getMinecraft().displayHeight);
                     draw.run();
                     end();
                     // The cape hangs close to the back, and its outline should not end up inside the body.

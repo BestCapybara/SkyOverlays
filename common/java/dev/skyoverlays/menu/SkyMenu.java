@@ -27,7 +27,7 @@ public final class SkyMenu {
     }
 
     private enum Tab {
-        SKIES("Skies"), COLORS("Colors"), PLAYER("Player"), OPTIONS("Options");
+        SKIES("Skies"), COLORS("Colors"), PLAYER("Player"), HAND("Hand"), OPTIONS("Options");
 
         final String label;
 
@@ -204,6 +204,7 @@ public final class SkyMenu {
             case SKIES: end = skies(start); break;
             case COLORS: end = colors(start); break;
             case PLAYER: end = player(start); break;
+            case HAND: end = hand(start); break;
             default: end = options(start); break;
         }
         unclip();
@@ -314,7 +315,7 @@ public final class SkyMenu {
     }
 
     private boolean searchable() {
-        return tab == Tab.SKIES || tab == Tab.COLORS || tab == Tab.PLAYER && !config.playerMatchesSky;
+        return tab == Tab.SKIES || tab == Tab.COLORS || tab == Tab.PLAYER && !config.playerMatchesSky || tab == Tab.HAND && !config.handMatchesSky;
     }
 
     private void openTab(Tab next) {
@@ -377,7 +378,7 @@ public final class SkyMenu {
             if (!visible(cy, cellH)) {
                 continue;
             }
-            boolean chosen = (tab == Tab.PLAYER ? config.playerStyle : config.style) == style;
+            boolean chosen = sky() == style;
             boolean over = inside(x, cy, w, cellH);
             if (modern) {
                 host.sky(style, px(x), px(cy), px(x + w) - px(x), px(cy + imageH) - px(cy), px(12));
@@ -404,13 +405,15 @@ public final class SkyMenu {
             if (click(x, cy, w, cellH)) {
                 if (tab == Tab.PLAYER) {
                     config.playerStyle = style;
+                } else if (tab == Tab.HAND) {
+                    config.handStyle = style;
                 } else {
                     config.style = style;
                     config.enabled = true;
                 }
             }
         }
-        if (shown == 0 && tab == Tab.PLAYER) {
+        if (shown == 0 && tab != Tab.SKIES) {
             return y;
         }
         if (shown == 0) {
@@ -418,6 +421,11 @@ public final class SkyMenu {
             return y + 60;
         }
         return y + (shown + 1) / 2 * (cellH + gap);
+    }
+
+    /** The sky that this tab chooses. */
+    private SkyStyle sky() {
+        return tab == Tab.PLAYER ? config.playerStyle : tab == Tab.HAND ? config.handStyle : config.style;
     }
 
     private List<SkyStyle> skiesInOrder() {
@@ -523,8 +531,8 @@ public final class SkyMenu {
         String id = preset != null ? SkyConfig.presetId(preset.name) : entry instanceof Theme ? ((Theme) entry).id : (String) entry;
         int[] colors = preset != null ? preset.colors
             : entry instanceof Theme ? ((Theme) entry).colors()
-            : entry.equals(SkyConfig.CUSTOM) ? config.customColors : Themes.get((tab == Tab.PLAYER ? config.playerStyle : config.style).theme).colors();
-        boolean chosen = (tab == Tab.PLAYER ? config.playerPalette : config.palette).equals(id);
+            : entry.equals(SkyConfig.CUSTOM) ? config.customColors : Themes.get(sky().theme).colors();
+        boolean chosen = (tab == Tab.PLAYER ? config.playerPalette : tab == Tab.HAND ? config.handPalette : config.palette).equals(id);
         boolean over = inside(x, y, w, h);
 
         float labelX;
@@ -569,6 +577,8 @@ public final class SkyMenu {
         if (click(x, y, w, h)) {
             if (tab == Tab.PLAYER) {
                 config.playerPalette = id;
+            } else if (tab == Tab.HAND) {
+                config.handPalette = id;
             } else {
                 config.palette = id;
             }
@@ -596,9 +606,43 @@ public final class SkyMenu {
             finishRow();
             y = flowY;
         }
-        if (config.playerMatchesSky) {
-            return y;
+        return config.playerMatchesSky ? y : ownLook(y, searching);
+    }
+
+    private float hand(float y) {
+        boolean searching = searchable() && searching();
+        if (!searching) {
+            flowY = y;
+            flowColumn = 0;
+            section("First-person hand and item");
+            option("Hand chams", config.handChams, v -> config.handChams = v);
+            option(modern ? "Match the sky overlay" : "Match sky", config.handMatchesSky, v -> config.handMatchesSky = v);
+            section("Fill");
+            choice("Pattern", SkyConfig.HandPattern.values(), config.handPattern, p -> p.label, v -> config.handPattern = v);
+            slider("Pattern size", 0.3F, 4.0F, config.handScale, v -> config.handScale = v, SkyMenu::times);
+            slider("Swirl", 0.0F, 2.0F, config.handSwirl, v -> config.handSwirl = v, SkyMenu::percent);
+            slider("Speed", 0.0F, 3.0F, config.handSpeed, v -> config.handSpeed = v, SkyMenu::times);
+            slider("Brightness", 0.0F, 2.0F, config.handBrightness, v -> config.handBrightness = v, SkyMenu::percent);
+            slider("Stars", 0.0F, 2.0F, config.handStars, v -> config.handStars = v, SkyMenu::percent);
+            slider("Fill opacity", 0.0F, 1.0F, config.handFill, v -> config.handFill = v, SkyMenu::percent);
+            slider(modern ? "Item detail" : "Detail", 0.0F, 1.0F, config.handDetail, v -> config.handDetail = v, SkyMenu::percent);
+            section("Outline");
+            choice("Color", SkyConfig.LineColor.values(), config.handLineColor, c -> c.label, v -> config.handLineColor = v);
+            slider(modern ? "Outline opacity" : "Opacity", 0.0F, 1.0F, config.handLineOpacity, v -> config.handLineOpacity = v, SkyMenu::percent);
+            slider("Thickness", 0.0F, 12.0F, config.handLineWidth, v -> config.handLineWidth = v, SkyMenu::pixels);
+            slider("Softness", 0.0F, 4.0F, config.handLineSoftness, v -> config.handLineSoftness = v, SkyMenu::pixels);
+            slider("Glow size", 0.0F, 40.0F, config.handGlowSize, v -> config.handGlowSize = v, SkyMenu::pixels);
+            slider(modern ? "Glow strength" : "Glow", 0.0F, 1.5F, config.handGlow, v -> config.handGlow = v, SkyMenu::percent);
+            slider("Inner glow", 0.0F, 1.5F, config.handRim, v -> config.handRim = v, SkyMenu::percent);
+            slider("Color flow", 0.0F, 3.0F, config.handFlow, v -> config.handFlow = v, SkyMenu::times);
+            finishRow();
+            y = flowY;
         }
+        return config.handMatchesSky ? y : ownLook(y, searching);
+    }
+
+    /** Every sky and theme, for something that does not match the sky overlay. */
+    private float ownLook(float y, boolean searching) {
         if (!searching) {
             flowY = y;
             section("Sky");
@@ -831,6 +875,10 @@ public final class SkyMenu {
 
     private static String percent(float value) {
         return Math.round(value * 100.0F) + "%";
+    }
+
+    private static String pixels(float value) {
+        return String.format(java.util.Locale.ROOT, "%.1f", value);
     }
 
     private static String times(float value) {

@@ -46,6 +46,27 @@ public final class SkyConfig {
         }
     }
 
+    /** What the pattern on the first-person hand is fixed to. */
+    public enum HandPattern {
+        SCREEN("Screen"), HAND("Hand"), WORLD("World");
+
+        public final String label;
+
+        HandPattern(String label) {
+            this.label = label;
+        }
+    }
+
+    public enum LineColor {
+        THEME("Theme"), WHITE("White"), RAINBOW("Rainbow");
+
+        public final String label;
+
+        LineColor(String label) {
+            this.label = label;
+        }
+    }
+
     /** What of the player can be painted with a sky. */
     public enum Part {
         CAPE, ARMOR, BODY
@@ -68,6 +89,8 @@ public final class SkyConfig {
     private static final String PRESET = "preset:";
     /** Settings in one shader block, as four floats each. Matches params.glsl. */
     public static final int PARAM_VECTORS = 9;
+    /** The same for the hand. Matches hand_params.glsl. */
+    public static final int HAND_VECTORS = 7;
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -105,9 +128,30 @@ public final class SkyConfig {
     public String playerPalette = MATCH_SKY;
     public Pattern playerPattern = Pattern.MODEL;
     public float playerScale = 1.0F;
-    public float playerDetail = 0.35F;
+    public float playerDetail = 0.2F;
     public boolean playerGlow = true;
     public boolean playerOutline = true;
+    /** The first-person hand and what it holds. Sizes are in pixels on a screen 500 pixels high. */
+    public boolean handChams = false;
+    public boolean handMatchesSky = true;
+    public SkyStyle handStyle = SkyStyle.NEBULA;
+    public String handPalette = MATCH_SKY;
+    public HandPattern handPattern = HandPattern.SCREEN;
+    public float handScale = 1.0F;
+    public float handSwirl = 0.5F;
+    public float handSpeed = 1.0F;
+    public float handBrightness = 1.1F;
+    public float handStars = 1.0F;
+    public float handFill = 0.95F;
+    public float handDetail = 0.25F;
+    public LineColor handLineColor = LineColor.THEME;
+    public float handLineOpacity = 1.0F;
+    public float handLineWidth = 2.5F;
+    public float handLineSoftness = 0.8F;
+    public float handGlowSize = 14.0F;
+    public float handGlow = 0.6F;
+    public float handRim = 0.35F;
+    public float handFlow = 0.6F;
     public boolean minecraftMenu = false;
     public float menuScale = 1.0F;
     /** Where the menu is, from 0 (left, top) to 1 (right, bottom). */
@@ -115,7 +159,7 @@ public final class SkyConfig {
     public float menuY = 0.5F;
     /** The tab that was open, and how far down each one was. */
     public int menuTab = 0;
-    public float[] menuScroll = new float[4];
+    public float[] menuScroll = new float[5];
 
     public static SkyConfig load(Path file) {
         SkyConfig config = null;
@@ -161,6 +205,24 @@ public final class SkyConfig {
         if (playerPattern == null) playerPattern = fresh.playerPattern;
         playerScale = clamp(playerScale, 0.4F, 3.0F);
         playerDetail = clamp(playerDetail, 0.0F, 1.0F);
+        if (!exists(handPalette)) handPalette = MATCH_SKY;
+        if (handStyle == null) handStyle = fresh.handStyle;
+        if (handPattern == null) handPattern = fresh.handPattern;
+        if (handLineColor == null) handLineColor = fresh.handLineColor;
+        handScale = clamp(handScale, 0.3F, 4.0F);
+        handSwirl = clamp(handSwirl, 0.0F, 2.0F);
+        handSpeed = clamp(handSpeed, 0.0F, 3.0F);
+        handBrightness = clamp(handBrightness, 0.0F, 2.0F);
+        handStars = clamp(handStars, 0.0F, 2.0F);
+        handFill = clamp(handFill, 0.0F, 1.0F);
+        handDetail = clamp(handDetail, 0.0F, 1.0F);
+        handLineOpacity = clamp(handLineOpacity, 0.0F, 1.0F);
+        handLineWidth = clamp(handLineWidth, 0.0F, 12.0F);
+        handLineSoftness = clamp(handLineSoftness, 0.0F, 4.0F);
+        handGlowSize = clamp(handGlowSize, 0.0F, 40.0F);
+        handGlow = clamp(handGlow, 0.0F, 1.5F);
+        handRim = clamp(handRim, 0.0F, 1.5F);
+        handFlow = clamp(handFlow, 0.0F, 3.0F);
         opacity = clamp(opacity, 0.0F, 1.0F);
         speed = clamp(speed, 0.0F, 4.0F);
         brightness = clamp(brightness, 0.2F, 2.0F);
@@ -169,9 +231,9 @@ public final class SkyConfig {
         menuScale = clamp(menuScale, 0.5F, 1.5F);
         menuX = clamp(menuX, 0.0F, 1.0F);
         menuY = clamp(menuY, 0.0F, 1.0F);
-        menuTab = Math.max(0, Math.min(menuTab, 3));
-        if (menuScroll == null || menuScroll.length != 4) menuScroll = fresh.menuScroll;
-        for (int i = 0; i < 4; i++) {
+        menuTab = Math.max(0, Math.min(menuTab, 4));
+        if (menuScroll == null || menuScroll.length != 5) menuScroll = fresh.menuScroll;
+        for (int i = 0; i < 5; i++) {
             menuScroll[i] = clamp(menuScroll[i], 0.0F, 100000.0F);
         }
     }
@@ -223,6 +285,9 @@ public final class SkyConfig {
         if (playerPalette.equals(oldId)) {
             playerPalette = presetId(name);
         }
+        if (handPalette.equals(oldId)) {
+            handPalette = presetId(name);
+        }
         saved.name = name;
         saved.colors = customColors.clone();
         palette = presetId(name);
@@ -237,6 +302,9 @@ public final class SkyConfig {
         presets.remove(preset);
         if (playerPalette.equals(presetId(preset.name))) {
             playerPalette = MATCH_SKY;
+        }
+        if (handPalette.equals(presetId(preset.name))) {
+            handPalette = MATCH_SKY;
         }
         starredThemes.remove(presetId(preset.name));
     }
@@ -316,6 +384,57 @@ public final class SkyConfig {
     public float[] playerParams(int size) {
         float[] out = params(playerSky(), playerColors(), size, size, true, 0.0F);
         out[15] = 0.0F;
+        return out;
+    }
+
+    /** The sky on the first-person hand. */
+    public SkyStyle handSky() {
+        return handMatchesSky ? style : handStyle;
+    }
+
+    private int[] handColors() {
+        return handMatchesSky ? colors(style) : colors(handPalette, handStyle);
+    }
+
+    /** For the picture that is painted on the hand. */
+    public float[] handPictureParams(int size) {
+        float[] out = params(handSky(), handColors(), size, size, true, 0.0F);
+        out[0] = (float) SkyClock.hand();
+        out[4] = handBrightness * (handMatchesSky ? brightness : 1.0F);
+        out[5] = handSky().stars * handStars;
+        out[15] = 0.0F;
+        return out;
+    }
+
+    public boolean handHasLine() {
+        return handLineOpacity > 0.0F && (handLineWidth > 0.0F || handGlowSize > 0.0F && handGlow > 0.0F || handRim > 0.0F);
+    }
+
+    /** How much smaller than the screen the image with the distances to the hand is. Wide glows get a coarser one. */
+    public int handDivisor(int height) {
+        return Math.max(2, (int) Math.ceil(handReach(height) / 40.0F));
+    }
+
+    private float handReach(int height) {
+        // The light along the inside fades over about 16 units.
+        return Math.max(handLineWidth + handLineSoftness + handGlowSize, handRim > 0.0F ? 16.0F : 0.0F) * height / 500.0F + 2.0F;
+    }
+
+    /** The anchor is the point the pattern is fixed to, in pixels from the bottom left. */
+    public float[] handParams(int width, int height, float anchorX, float anchorY) {
+        float unit = height / 500.0F;
+        int divisor = handDivisor(height);
+        int[] colors = handColors();
+        int first = handLineColor == LineColor.WHITE ? 0xFFFFFF : colors[3];
+        int second = handLineColor == LineColor.WHITE ? 0xFFFFFF : colors[2];
+        float[] out = new float[HAND_VECTORS * 4];
+        put(out, 0, width, height, anchorX, anchorY);
+        put(out, 1, handFill, handDetail, 1.0F / handScale, handSwirl);
+        put(out, 2, handLineWidth * unit, Math.max(handLineSoftness * unit, 1.0F), handGlowSize * unit, handGlow);
+        put(out, 3, handHasLine() ? handLineOpacity : 0.0F, handRim, (float) SkyClock.hand(), (float) SkyClock.flow());
+        put(out, 4, (first >> 16 & 255) / 255.0F, (first >> 8 & 255) / 255.0F, (first & 255) / 255.0F, handLineColor == LineColor.RAINBOW ? 1.0F : 0.0F);
+        put(out, 5, (second >> 16 & 255) / 255.0F, (second >> 8 & 255) / 255.0F, (second & 255) / 255.0F, unit);
+        put(out, 6, divisor, (float) Math.ceil(handReach(height) / divisor), 0.0F, 0.0F);
         return out;
     }
 

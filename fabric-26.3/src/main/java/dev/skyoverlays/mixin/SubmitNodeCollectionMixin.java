@@ -21,7 +21,7 @@ abstract class SubmitNodeCollectionMixin {
         if (painted == null) {
             original.call(model, state, pose, type, light, overlay, tint, uv, outline);
         } else {
-            original.call(model, state, pose, painted, light, overlay, PlayerPaint.settings(), null, PlayerPaint.outline());
+            original.call(model, state, pose, painted, light, overlay, PlayerPaint.mapping().tint(), PlayerPaint.mapping(), PlayerPaint.outline());
         }
     }
 }

@@ -7,9 +7,10 @@ vec2 fromScreen(vec2 pixel, vec2 screen, float scale) {
     return 1.0 - abs(mod(p, 2.0) - 1.0);
 }
 
-// Skins, capes and armor are all 64 pixels wide, so one step here is the same distance on each of them.
-vec2 fromModel(vec2 uv, vec2 textureSize, float scale) {
-    vec2 p = 0.5 + (uv - 0.5) * vec2(1.0, textureSize.y / textureSize.x) * 3.0 / scale;
+// The place is in blocks from the player's chest, as seen on the screen. One flat picture lies over the whole player
+// and moves and grows with them, so the skin, the armor and the cape always fit together.
+vec2 fromBody(vec2 at, float scale) {
+    vec2 p = 0.5 + at * 0.48 / scale;
     return 1.0 - abs(mod(p, 2.0) - 1.0);
 }
 

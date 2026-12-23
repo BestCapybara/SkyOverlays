@@ -57,6 +57,7 @@ public final class SkyRenderer {
     private static Preview backdrop;
     private static final int PLAYER_PICTURE = 1024;
     private static final Preview PLAYER = new Preview("player");
+    private static final Preview HAND = new Preview("hand picture");
 
     private SkyRenderer() {
     }
@@ -85,7 +86,7 @@ public final class SkyRenderer {
     public static void prepareWorld(RenderTarget screen) {
         SkyConfig config = SkyOverlays.config();
         int divisor = config.quality.divisor;
-        SkyClock.advance(config.speed);
+        SkyClock.advance(config);
         WORLD.drawBase(config.style, screen.width, screen.height, divisor, config.params(config.style, screen.width, screen.height, false, 0),
             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getModelViewMatrixCopy());
     }
@@ -118,9 +119,17 @@ public final class SkyRenderer {
     /** The sky that is painted on the player. */
     static TextureTarget playerPicture() {
         SkyConfig config = SkyOverlays.config();
-        SkyClock.advance(config.speed);
+        SkyClock.advance(config);
         PLAYER.draw(config.playerSky(), PLAYER_PICTURE, PLAYER_PICTURE, Math.max(config.quality.divisor, 2), config.playerParams(PLAYER_PICTURE));
         return PLAYER.image;
+    }
+
+    /** The sky that is painted on the first-person hand. */
+    static TextureTarget handPicture() {
+        SkyConfig config = SkyOverlays.config();
+        SkyClock.advance(config);
+        HAND.draw(config.handSky(), PLAYER_PICTURE, PLAYER_PICTURE, Math.max(config.quality.divisor, 2), config.handPictureParams(PLAYER_PICTURE));
+        return HAND.image;
     }
 
     public static void closePreviews() {
@@ -135,10 +144,12 @@ public final class SkyRenderer {
     public static void close() {
         closePreviews();
         PLAYER.close();
+        HAND.close();
+        HandPaint.close();
         WORLD.close();
     }
 
-    private static TextureTarget fit(TextureTarget target, String label, int width, int height, GpuFormat format) {
+    static TextureTarget fit(TextureTarget target, String label, int width, int height, GpuFormat format) {
         if (target == null) {
             return new TextureTarget(label, width, height, format, null);
         }
@@ -224,7 +235,7 @@ public final class SkyRenderer {
         }
 
         GpuTextureView draw(SkyStyle style, int width, int height, int divisor, int radius) {
-            SkyClock.advance(SkyOverlays.config().speed);
+            SkyClock.advance(SkyOverlays.config());
             return draw(style, width, height, divisor, SkyOverlays.config().params(style, width, height, true, radius));
         }
 
