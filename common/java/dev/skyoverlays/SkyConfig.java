@@ -63,6 +63,9 @@ public final class SkyConfig {
     public String palette = MATCH_SKY;
     public int[] customColors = {0x1E1A3C, 0x5B4AA6, 0xA590FF, 0xE6D2FF};
     public List<Preset> presets = new ArrayList<>();
+    /** Names of skies, and ids of themes and presets, that are listed first. */
+    public List<String> starredSkies = new ArrayList<>();
+    public List<String> starredThemes = new ArrayList<>();
     public Blend blend = Blend.COVER;
     public Quality quality = Quality.HIGH;
     public float opacity = 1.0F;
@@ -78,6 +81,13 @@ public final class SkyConfig {
     public boolean nether = true;
     public boolean end = true;
     public boolean minecraftMenu = false;
+    public float menuScale = 1.0F;
+    /** Where the menu is, from 0 (left, top) to 1 (right, bottom). */
+    public float menuX = 0.5F;
+    public float menuY = 0.5F;
+    /** The tab that was open, and how far down each one was. */
+    public int menuTab = 0;
+    public float[] menuScroll = new float[3];
 
     public static SkyConfig load(Path file) {
         SkyConfig config = null;
@@ -114,6 +124,8 @@ public final class SkyConfig {
         if (quality == null) quality = fresh.quality;
         if (customColors == null || customColors.length != 4) customColors = fresh.customColors;
         if (presets == null) presets = fresh.presets;
+        if (starredSkies == null) starredSkies = fresh.starredSkies;
+        if (starredThemes == null) starredThemes = fresh.starredThemes;
         presets.removeIf(p -> p == null || p.name == null || p.colors == null || p.colors.length != 4);
         if (palette == null || !palette.equals(MATCH_SKY) && !palette.equals(CUSTOM) && Themes.get(palette) == null && activePreset() == null) {
             palette = MATCH_SKY;
@@ -123,6 +135,14 @@ public final class SkyConfig {
         brightness = clamp(brightness, 0.2F, 2.0F);
         scale = clamp(scale, 0.4F, 3.0F);
         stars = clamp(stars, 0.0F, 2.0F);
+        menuScale = clamp(menuScale, 0.5F, 1.5F);
+        menuX = clamp(menuX, 0.0F, 1.0F);
+        menuY = clamp(menuY, 0.0F, 1.0F);
+        menuTab = Math.max(0, Math.min(menuTab, 2));
+        if (menuScroll == null || menuScroll.length != 3) menuScroll = fresh.menuScroll;
+        for (int i = 0; i < 3; i++) {
+            menuScroll[i] = clamp(menuScroll[i], 0.0F, 100000.0F);
+        }
     }
 
     /** NaN becomes the lower bound. */
@@ -158,6 +178,9 @@ public final class SkyConfig {
             saved = new Preset(name, null);
             presets.add(saved);
         }
+        // The name can change between upper and lower case; the star stays.
+        String oldId = presetId(saved.name);
+        starredThemes.replaceAll(id -> id.equals(oldId) ? presetId(name) : id);
         saved.name = name;
         saved.colors = customColors.clone();
         palette = presetId(name);
@@ -170,6 +193,7 @@ public final class SkyConfig {
             palette = CUSTOM;
         }
         presets.remove(preset);
+        starredThemes.remove(presetId(preset.name));
     }
 
     public int[] colors(SkyStyle forStyle) {

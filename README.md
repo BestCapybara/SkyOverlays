@@ -15,7 +15,8 @@ Each version has its own [release](https://github.com/BestCapybara/SkyOverlays/r
 - **Themes:** 98 color themes, some of which change over time, or let each sky use its own
 - **Custom colors:** pick them with a color picker or type a hex code, then save them as a preset under any name
 - **Options:** opacity, brightness, speed, detail, stars, quality, blend mode, fog tint, sun and moon, clouds, and which dimensions to cover
-- **Menu:** a modern look, or a Minecraft look (Options → Menu)
+- **Favorites:** star a sky, theme or preset and it moves to the top of its list
+- **Menu:** a modern look, or a Minecraft look (Options → Menu). Drag it by the top bar, change its size in Options, and it reopens where you left it.
 
 ![The menu](docs/menu.jpg)
 

@@ -117,12 +117,31 @@ public final class SkyTest implements FabricClientGameTest {
     /** Positions are in the menu's own units; see SkyMenu. */
     private void testModernMenu(SkyConfig config) {
         shot("menu-skies");
+        testMoveAndSize(config);
+        // The fourth sky, then the same one from its new place in front
+        click(357, 305);
+        check(config.starredSkies.equals(java.util.Collections.singletonList("GALAXY")), "Starred skies: " + config.starredSkies);
+        context.waitTicks(3);
+        shot("menu-skies-starred");
+        click(110, 230);
+        check(config.style == SkyStyle.GALAXY, "The starred sky is not first: " + config.style);
+        click(183, 179);
+        check(config.starredSkies.isEmpty(), "The star did not come off: " + config.starredSkies);
         SkyStyle before = config.style;
         click(290, 230);
         check(config.style == SkyStyle.NEBULA, "Clicking the second sky chose " + config.style + " after " + before);
         context.getInput().scroll(-6);
         context.waitTicks(20);
         shot("menu-skies-scrolled");
+        float place = config.menuScroll[0];
+        check(place > 100.0F, "Scrolling was not remembered: " + place);
+        context.setScreen(() -> null);
+        SkyConfig saved = SkyConfig.load(net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("skyoverlays.json"));
+        check(saved.menuScroll[0] == place, "The place was not saved: " + saved.menuScroll[0]);
+        context.setScreen(() -> new SkyScreen(null));
+        context.waitTicks(3);
+        check(config.menuScroll[0] == place, "The menu reopened at " + config.menuScroll[0] + " instead of " + place);
+        shot("menu-skies-reopened");
         click(200, 134);
         context.getInput().typeChars("storm");
         context.waitTicks(20);
@@ -133,6 +152,19 @@ public final class SkyTest implements FabricClientGameTest {
         click(200, 94);
         context.waitTicks(10);
         shot("menu-colors");
+        // The second theme
+        click(354, 340);
+        check(config.starredThemes.size() == 1, "Starred themes: " + config.starredThemes);
+        String favorite = config.starredThemes.get(0);
+        check(favorite.equals(dev.skyoverlays.Themes.ALL.get(1).id), "Starred " + favorite);
+        context.waitTicks(3);
+        shot("menu-colors-starred");
+        click(110, 260);
+        check(config.palette.equals(favorite), "The starred theme is not first: " + config.palette);
+        click(178, 260);
+        check(config.starredThemes.isEmpty(), "The star did not come off: " + config.starredThemes);
+        config.palette = SkyConfig.MATCH_SKY;
+        context.waitTicks(3);
         click(200, 182);
         check(config.palette.equals(SkyConfig.CUSTOM), "Customize chose " + config.palette);
         context.waitTicks(3);
@@ -192,7 +224,7 @@ public final class SkyTest implements FabricClientGameTest {
         context.getInput().scroll(-30);
         context.waitTicks(20);
         shot("menu-options-end");
-        click(200, 487);
+        click(200, 459);
         check(config.minecraftMenu, "The Minecraft style switch did nothing");
     }
 
@@ -220,21 +252,83 @@ public final class SkyTest implements FabricClientGameTest {
         context.waitTicks(2);
         shot("minecraft-custom");
         config.palette = SkyConfig.MATCH_SKY;
-        clickGui(166, context.computeOnClient(client -> client.getWindow().getGuiScaledHeight()) - 13);
+        clickGui(166, 227);
         context.waitTicks(3);
         check(context.computeOnClient(client -> client.gui.screen() == null), "Done did not close the menu");
         config.minecraftMenu = false;
     }
 
+    /** Drags the panel by its title, then changes its size and puts it back. */
+    private void testMoveAndSize(SkyConfig config) {
+        check(config.menuX == 0.5F && config.menuY == 0.5F && config.menuScale == 1.0F, "The menu did not start centered");
+        double[] from = modern(190, 30, config);
+        drag(from[0], from[1], from[0] + 150, from[1] - 40);
+        double[] moved = modern(190, 30, config);
+        check(Math.abs(moved[0] - from[0] - 150) < 2 && Math.abs(moved[1] - from[1] + 40) < 2,
+            "Dragging moved the menu by " + (moved[0] - from[0]) + ", " + (moved[1] - from[1]));
+        shot("menu-dragged");
+        drag(moved[0], moved[1], 1, 1);
+        check(config.menuX == 0.0F && config.menuY == 0.0F, "The menu left the screen: " + config.menuX + ", " + config.menuY);
+        shot("menu-corner");
+
+        click(320, 94);
+        context.getInput().scroll(-30);
+        context.waitTicks(20);
+        // The size slider and the center button are above the last switch.
+        double[] slider = modern(200, 366, config);
+        double[] low = modern(100, 366, config);
+        drag(slider[0], slider[1], low[0], low[1]);
+        check(config.menuScale < 0.8F && config.menuScale > 0.5F, "Size slider gave " + config.menuScale);
+        context.waitTicks(20);
+        shot("menu-small");
+        config.menuScale = 1.5F;
+        context.waitTicks(20);
+        shot("menu-large");
+        config.menuScale = 1.0F;
+        context.waitTicks(3);
+        context.getInput().scroll(-30);
+        context.waitTicks(20);
+        click(200, 415);
+        check(config.menuX == 0.5F && config.menuY == 0.5F, "The center button did nothing");
+        context.getInput().scroll(30);
+        context.waitTicks(20);
+        click(80, 94);
+        context.waitTicks(20);
+    }
+
+    /** Positions count from 16 pixels left of and above the panel. */
+    private double[] modern(double x, double y, SkyConfig config) {
+        int w = context.computeOnClient(client -> client.getWindow().getWidth());
+        int h = context.computeOnClient(client -> client.getWindow().getHeight());
+        double unit = Math.max(Math.min(w / 1075.0, h / 675.0), 0.6) * config.menuScale;
+        return new double[]{
+            (x - 16) * unit + (w - 372 * unit) * config.menuX,
+            (y - 16) * unit + (h - Math.min(480, h / unit - 16) * unit) * config.menuY};
+    }
+
     private void click(double x, double y) {
-        double unit = context.computeOnClient(client ->
-            Math.max(Math.min(client.getWindow().getWidth() / 860.0, client.getWindow().getHeight() / 540.0), 0.6));
-        press(x * unit, y * unit);
+        double[] at = modern(x, y, SkyOverlays.config());
+        press(at[0], at[1]);
     }
 
     private void clickGui(double x, double y) {
         int scale = context.computeOnClient(client -> client.getWindow().getGuiScale());
-        press(x * scale, y * scale);
+        int w = context.computeOnClient(client -> client.getWindow().getWidth());
+        int h = context.computeOnClient(client -> client.getWindow().getHeight());
+        press(x * scale + (w - 224 * scale) / 2.0, y * scale + (h - Math.min(240 * scale, h)) / 2.0);
+    }
+
+    private void drag(double fromX, double fromY, double toX, double toY) {
+        context.getInput().setCursorPos(fromX, fromY);
+        context.waitTick();
+        context.getInput().holdMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        context.waitTicks(2);
+        context.getInput().setCursorPos((fromX + toX) / 2, (fromY + toY) / 2);
+        context.waitTicks(2);
+        context.getInput().setCursorPos(toX, toY);
+        context.waitTicks(2);
+        context.getInput().releaseMouse(InputConstants.MOUSE_BUTTON_LEFT);
+        context.waitTicks(2);
     }
 
     private void press(double x, double y) {

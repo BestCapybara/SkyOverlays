@@ -176,11 +176,28 @@ public final class SkyClientTest {
         waitFor("the menu", () -> mc.currentScreen instanceof SkyGui);
         Thread.sleep(900);
         shot("menu-skies");
+        moveAndSize(config);
+        // The fourth sky, then the same one from its new place in front
+        click(357, 305);
+        check(config.starredSkies.equals(java.util.Collections.singletonList("GALAXY")), "Starred skies: " + config.starredSkies);
+        Thread.sleep(300);
+        shot("menu-skies-starred");
+        click(110, 230);
+        check(config.style == SkyStyle.GALAXY, "The starred sky is not first: " + config.style);
+        click(183, 179);
+        check(config.starredSkies.isEmpty(), "The star did not come off: " + config.starredSkies);
         click(290, 230);
         check(config.style == SkyStyle.NEBULA, "Clicking the second sky chose " + config.style);
         robot.mouseWheel(6);
         Thread.sleep(1200);
         shot("menu-skies-scrolled");
+        float place = config.menuScroll[0];
+        check(place > 100.0F, "Scrolling was not remembered: " + place);
+        run(() -> mc.displayGuiScreen(null));
+        run(() -> mc.displayGuiScreen(new SkyGui(null)));
+        Thread.sleep(700);
+        check(config.menuScroll[0] == place, "The menu reopened at " + config.menuScroll[0] + " instead of " + place);
+        shot("menu-skies-reopened");
         click(200, 134);
         type("storm");
         Thread.sleep(700);
@@ -191,6 +208,19 @@ public final class SkyClientTest {
         click(200, 94);
         Thread.sleep(500);
         shot("menu-colors");
+        // The second theme
+        click(354, 340);
+        check(config.starredThemes.size() == 1, "Starred themes: " + config.starredThemes);
+        String favorite = config.starredThemes.get(0);
+        check(favorite.equals(dev.skyoverlays.Themes.ALL.get(1).id), "Starred " + favorite);
+        Thread.sleep(300);
+        shot("menu-colors-starred");
+        click(110, 260);
+        check(config.palette.equals(favorite), "The starred theme is not first: " + config.palette);
+        click(178, 260);
+        check(config.starredThemes.isEmpty(), "The star did not come off: " + config.starredThemes);
+        config.palette = SkyConfig.MATCH_SKY;
+        Thread.sleep(300);
         click(200, 182);
         check(config.palette.equals(SkyConfig.CUSTOM), "Customize chose " + config.palette);
         int light = config.customColors[2];
@@ -234,22 +264,22 @@ public final class SkyClientTest {
         robot.mouseWheel(30);
         Thread.sleep(1200);
         shot("menu-options-end");
-        click(200, 487);
+        click(200, 459);
         check(config.minecraftMenu, "The Minecraft style switch did nothing");
 
         Thread.sleep(300);
         shot("minecraft-options");
-        clickAt(40 * 3, 28 * 3);
-        clickAt(100 * 3, 50 * 3);
+        clickGui(40, 28);
+        clickGui(100, 50);
         for (int i = 0; i < 6; i++) {
             key(KeyEvent.VK_BACK_SPACE);
         }
         Thread.sleep(700);
         shot("minecraft-skies");
-        clickAt(60 * 3, 85 * 3);
+        clickGui(60, 85);
         check(config.style == SkyStyle.FLOW, "Minecraft menu chose " + config.style);
-        clickAt(112 * 3, 28 * 3);
-        clickAt(100 * 3, 50 * 3);
+        clickGui(112, 28);
+        clickGui(100, 50);
         for (int i = 0; i < 7; i++) {
             key(KeyEvent.VK_BACK_SPACE);
         }
@@ -258,16 +288,81 @@ public final class SkyClientTest {
         Thread.sleep(200);
         shot("minecraft-custom");
         config.palette = SkyConfig.MATCH_SKY;
-        clickAt(166 * 3, mc.displayHeight - 13 * 3);
+        clickGui(166, 227);
         Thread.sleep(300);
         check(mc.currentScreen == null, "Done did not close the menu");
         shot("after-menu");
     }
 
-    // Menu units, like in SkyMenu
+    /** Drags the panel by its title, then changes its size and puts it back. */
+    private void moveAndSize(SkyConfig config) throws Exception {
+        check(config.menuX == 0.5F && config.menuY == 0.5F && config.menuScale == 1.0F, "The menu did not start centered");
+        double[] from = modern(190, 30);
+        drag(from[0], from[1], from[0] + 100, from[1] - 40);
+        double[] moved = modern(190, 30);
+        check(Math.abs(moved[0] - from[0] - 100) < 3 && Math.abs(moved[1] - from[1] + 40) < 3,
+            "Dragging moved the menu by " + (moved[0] - from[0]) + ", " + (moved[1] - from[1]));
+        shot("menu-dragged");
+        drag(moved[0], moved[1], 2, 2);
+        check(config.menuX == 0.0F && config.menuY == 0.0F, "The menu left the screen: " + config.menuX + ", " + config.menuY);
+        shot("menu-corner");
+
+        click(320, 94);
+        robot.mouseWheel(30);
+        Thread.sleep(1200);
+        double[] slider = modern(200, 366);
+        double[] low = modern(100, 366);
+        drag(slider[0], slider[1], low[0], low[1]);
+        check(config.menuScale < 0.8F && config.menuScale > 0.5F, "Size slider gave " + config.menuScale);
+        Thread.sleep(500);
+        shot("menu-small");
+        config.menuScale = 1.5F;
+        Thread.sleep(500);
+        shot("menu-large");
+        config.menuScale = 1.0F;
+        Thread.sleep(200);
+        robot.mouseWheel(30);
+        Thread.sleep(1200);
+        click(200, 415);
+        check(config.menuX == 0.5F && config.menuY == 0.5F, "The center button did nothing");
+        robot.mouseWheel(-30);
+        Thread.sleep(1200);
+        click(80, 94);
+        Thread.sleep(500);
+    }
+
+    /** Menu units, counted from 16 left of and above the panel. */
+    private double[] modern(double x, double y) {
+        SkyConfig config = SkyOverlaysForge.config();
+        int w = mc.displayWidth;
+        int h = mc.displayHeight;
+        double unit = Math.max(Math.min(w / 1075.0, h / 675.0), 0.6) * config.menuScale;
+        return new double[]{
+            (x - 16) * unit + (w - 372 * unit) * config.menuX,
+            (y - 16) * unit + (h - Math.min(480, h / unit - 16) * unit) * config.menuY};
+    }
+
     private void click(double x, double y) throws Exception {
-        double unit = Math.max(Math.min(mc.displayWidth / 860.0, mc.displayHeight / 540.0), 0.6);
-        clickAt(x * unit, y * unit);
+        double[] at = modern(x, y);
+        clickAt(at[0], at[1]);
+    }
+
+    private void clickGui(double x, double y) throws Exception {
+        clickAt(x * 3 + (mc.displayWidth - 224 * 3) / 2.0, y * 3 + (mc.displayHeight - Math.min(240 * 3, mc.displayHeight)) / 2.0);
+    }
+
+    private void drag(double fromX, double fromY, double toX, double toY) throws Exception {
+        robot.mouseMove(Display.getX() + (int) fromX, Display.getY() + (int) fromY);
+        Thread.sleep(200);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(200);
+        for (int i = 1; i <= 5; i++) {
+            robot.mouseMove(Display.getX() + (int) (fromX + (toX - fromX) * i / 5), Display.getY() + (int) (fromY + (toY - fromY) * i / 5));
+            Thread.sleep(60);
+        }
+        Thread.sleep(150);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+        Thread.sleep(200);
     }
 
     private void clickAt(double x, double y) throws Exception {

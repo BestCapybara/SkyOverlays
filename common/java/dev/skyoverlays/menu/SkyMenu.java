@@ -39,16 +39,17 @@ public final class SkyMenu {
     private static final String[] SLOTS = {"Shadow", "Body", "Light", "Glow"};
     private static final int WHITE = 0xFFFFFFFF;
     private static final int MUTED = 0xFF9A9AA8;
+    private static final int GOLD = 0xFFFFCC4D;
     private static final int SURFACE = 0x14FFFFFF;
     private static final int SURFACE_HOVER = 0x24FFFFFF;
 
     private static Font medium;
     private static Font semiBold;
     private static boolean fontsLoaded;
-    private static Tab tab = Tab.SKIES;
 
     private final SkyConfig config;
     private final Host host;
+    private Tab tab;
 
     // Look and layout of the current frame
     private boolean modern;
@@ -64,6 +65,10 @@ public final class SkyMenu {
     private boolean down, pressed;
     private double wheel;
     private String dragging = "";
+    /** Where the panel was grabbed, from its top left corner. */
+    private float grabX, grabY;
+    /** The size being chosen. It is used on release, or the slider would move away from the mouse. */
+    private float newScale;
     private final Deque<Object> typed = new ArrayDeque<>();
 
     // Scrolling
@@ -91,6 +96,11 @@ public final class SkyMenu {
     public SkyMenu(SkyConfig config, Host host) {
         this.config = config;
         this.host = host;
+        // Continue where the menu was closed.
+        tab = Tab.values()[config.menuTab];
+        for (int i = 0; i < scroll.length; i++) {
+            scroll[i] = scrollTarget[i] = config.menuScroll[i];
+        }
         if (!fontsLoaded) {
             fontsLoaded = true;
             medium = Glyphs.load("inter-medium.ttf");
@@ -140,29 +150,33 @@ public final class SkyMenu {
         lastFrame = now;
 
         modern = !config.minecraftMenu && medium != null && semiBold != null;
+        if (!down) {
+            dragging = "";
+            if (newScale > 0.0F) {
+                config.menuScale = newScale;
+                newScale = 0.0F;
+            }
+        }
         if (modern) {
-            unit = Math.max(Math.min(host.width() / 860.0F, host.height() / 540.0F), 0.6F);
+            float fitted = Math.max(Math.min(host.width() / 1075.0F, host.height() / 675.0F), 0.6F);
+            unit = Math.max(fitted * config.menuScale, 0.5F);
             pad = 16;
             gap = 8;
-            panelX = 16;
-            panelY = 16;
             panelW = 372;
-            panelH = host.height() / unit - 32;
+            panelH = Math.min(480, host.height() / unit - 16);
         } else {
-            unit = host.guiScale();
+            // Minecraft's font and buttons only look right at whole sizes.
+            int largest = Math.min(host.width() / 224, host.height() / 200);
+            unit = Math.max(Math.min(Math.round(host.guiScale() * config.menuScale), largest), 1);
             pad = 6;
             gap = 2;
-            panelX = 0;
-            panelY = 0;
             panelW = 224;
-            panelH = host.height() / unit;
+            panelH = Math.min(240, host.height() / unit);
         }
         mouseX = (float) pixelX / unit;
         mouseY = (float) pixelY / unit;
+        placePanel();
         accent = 0xFF000000 | readable(config.colors(config.style)[2]);
-        if (!down) {
-            dragging = "";
-        }
         boolean hadPress = pressed;
         String focusBefore = focus;
 
@@ -171,8 +185,8 @@ public final class SkyMenu {
             box(panelX, panelY, panelW, panelH, 18, 0xEB111116);
             ring(panelX, panelY, panelW, panelH, 18, 0x1CFFFFFF);
         } else {
-            host.rect(0, 0, px(panelW), host.height(), 0xC0101014);
-            host.rect(px(panelW), 0, px(1), host.height(), 0x30FFFFFF);
+            host.rect(px(panelX), px(panelY), px(panelW), px(panelH), 0xC0101014);
+            outline(panelX, panelY, panelW, panelH, 0x30FFFFFF);
         }
         float top = header();
         float bottom = footer();
@@ -198,8 +212,31 @@ public final class SkyMenu {
         if (hadPress && pressed && focus.equals(focusBefore)) {
             focus = "";
         }
+        // The free space around the title and tabs moves the panel.
+        if (pressed && mouseY < top && inside(panelX, panelY, panelW, panelH)) {
+            grabX = mouseX - panelX;
+            grabY = mouseY - panelY;
+            dragging = "panel";
+        }
         pressed = false;
         typed.clear();
+    }
+
+    /** The position is kept as a share of the free space, so the panel stays on screen at any size. */
+    private void placePanel() {
+        float freeX = Math.max(host.width() / unit - panelW, 0.0F);
+        float freeY = Math.max(host.height() / unit - panelH, 0.0F);
+        if (dragging.equals("panel")) {
+            if (freeX > 0.0F) {
+                config.menuX = clamp((mouseX - grabX) / freeX, 0.0F, 1.0F);
+            }
+            if (freeY > 0.0F) {
+                config.menuY = clamp((mouseY - grabY) / freeY, 0.0F, 1.0F);
+            }
+        }
+        // Whole pixels, so nothing inside shifts against its neighbors while moving.
+        panelX = px(freeX * config.menuX) / unit;
+        panelY = px(freeY * config.menuY) / unit;
     }
 
     private void scrollBar(int index, float top, float viewH, float contentH) {
@@ -220,6 +257,10 @@ public final class SkyMenu {
             box(x, y, w, h, w / 2, held || inside(x - 4, top, w + 8, viewH) ? 0x90FFFFFF : 0x40FFFFFF);
         }
         scrollTarget[index] = clamp(scrollTarget[index], 0.0F, max);
+        // Searching shortens the list, so keep the place from before it.
+        if (!searching()) {
+            config.menuScroll[index] = scrollTarget[index];
+        }
         float blend = modern ? 1.0F - (float) Math.exp(-frameTime * 18.0F) : 1.0F;
         scroll[index] += (scrollTarget[index] - scroll[index]) * blend;
         if (Math.abs(scrollTarget[index] - scroll[index]) < 0.3F) {
@@ -232,14 +273,14 @@ public final class SkyMenu {
         float x = panelX + pad;
         float w = panelW - pad * 2;
         if (!modern) {
-            text("Sky Overlays", x + 1, 10, 0, true, WHITE);
+            text("Sky Overlays", x + 1, panelY + 10, 0, true, WHITE);
             float third = (w - gap * 2) / 3;
             for (Tab t : Tab.values()) {
-                if (button(x + t.ordinal() * (third + gap), 18, third, 20, t.label, t != tab)) {
+                if (button(x + t.ordinal() * (third + gap), panelY + 18, third, 20, t.label, t != tab)) {
                     openTab(t);
                 }
             }
-            return tab == Tab.OPTIONS ? 42 : searchField(x, 42, w, 16) + 4;
+            return tab == Tab.OPTIONS ? panelY + 42 : searchField(x, panelY + 42, w, 16) + 4;
         }
 
         text("Sky Overlays", x + 4, panelY + 31, 19, true, WHITE);
@@ -273,6 +314,7 @@ public final class SkyMenu {
 
     private void openTab(Tab next) {
         tab = next;
+        config.menuTab = next.ordinal();
         focus = "";
     }
 
@@ -286,6 +328,11 @@ public final class SkyMenu {
         return y + h;
     }
 
+    private boolean searching() {
+        String search = texts.get("search" + tab);
+        return search != null && !search.trim().isEmpty();
+    }
+
     private boolean matches(String label) {
         String search = texts.get("search" + tab);
         return search == null || label.toLowerCase(Locale.ROOT).contains(search.trim().toLowerCase(Locale.ROOT));
@@ -297,11 +344,12 @@ public final class SkyMenu {
             return panelY + panelH - 12;
         }
         float half = (panelW - pad * 2 - gap) / 2;
-        float y = panelH - 23;
-        if (button(pad, y, half, 20, "Overlay: " + onOff(config.enabled), true)) {
+        float x = panelX + pad;
+        float y = panelY + panelH - 23;
+        if (button(x, y, half, 20, "Overlay: " + onOff(config.enabled), true)) {
             config.enabled = !config.enabled;
         }
-        if (button(pad + half + gap, y, half, 20, "Done", true)) {
+        if (button(x + half + gap, y, half, 20, "Done", true)) {
             host.close();
         }
         return y - 3;
@@ -314,7 +362,7 @@ public final class SkyMenu {
         float imageH = Math.round(w * 0.56F);
         float cellH = modern ? imageH + 25 : imageH;
         int shown = 0;
-        for (SkyStyle style : SkyStyle.values()) {
+        for (SkyStyle style : skiesInOrder()) {
             if (!matches(style.label)) {
                 continue;
             }
@@ -340,6 +388,14 @@ public final class SkyMenu {
                 text(style.label, x + 4, cy + imageH - 6, 0, false, chosen ? WHITE : 0xFFD0D0D8);
                 outline(x, cy, w, imageH, chosen ? WHITE : over ? 0xA0FFFFFF : 0x40FFFFFF);
             }
+            boolean starred = config.starredSkies.contains(style.name());
+            if (starred || over) {
+                float size = modern ? 24 : 13;
+                float inset = modern ? 3 : 2;
+                float sx = x + w - inset - size;
+                box(sx, cy + inset, size, size, size / 2, 0x90000000);
+                star(config.starredSkies, style.name(), sx, cy + inset, size);
+            }
             if (click(x, cy, w, cellH)) {
                 config.style = style;
                 config.enabled = true;
@@ -352,13 +408,33 @@ public final class SkyMenu {
         return y + (shown + 1) / 2 * (cellH + gap);
     }
 
+    private List<SkyStyle> skiesInOrder() {
+        List<SkyStyle> order = new ArrayList<>();
+        for (boolean starred : new boolean[]{true, false}) {
+            for (SkyStyle style : SkyStyle.values()) {
+                if (config.starredSkies.contains(style.name()) == starred) {
+                    order.add(style);
+                }
+            }
+        }
+        return order;
+    }
+
+    /** A star that adds something to a list of favorites, or takes it out. */
+    private void star(List<String> starred, String id, float x, float y, float size) {
+        boolean on = starred.contains(id);
+        starShape(x + size / 2, y + size / 2, on, on ? GOLD : inside(x, y, size, size) ? WHITE : 0xFFB8B8C4);
+        if (click(x, y, size, size) && !starred.remove(id)) {
+            starred.add(id);
+        }
+    }
+
     // ---------------------------------------------------------------- colors
 
     private float colors(float y) {
         float x = panelX + pad;
         float w = panelW - pad * 2;
-        String search = texts.get("search" + tab);
-        boolean searching = search != null && !search.trim().isEmpty();
+        boolean searching = searching();
         if (!searching) {
             if (config.palette.equals(SkyConfig.CUSTOM)) {
                 y = editor(x, y, w);
@@ -373,14 +449,22 @@ public final class SkyMenu {
             }
         }
 
+        List<Object> favorites = new ArrayList<>();
         List<Object> mine = new ArrayList<>();
+        List<Object> others = new ArrayList<>();
         if (!searching) {
             mine.add(SkyConfig.MATCH_SKY);
             mine.add(SkyConfig.CUSTOM);
         }
-        mine.addAll(config.presets);
+        for (SkyConfig.Preset preset : config.presets) {
+            (config.starredThemes.contains(SkyConfig.presetId(preset.name)) ? favorites : mine).add(preset);
+        }
+        for (Theme theme : Themes.ALL) {
+            (config.starredThemes.contains(theme.id) ? favorites : others).add(theme);
+        }
+        y = themes("Starred", favorites, y);
         y = themes("Yours", mine, y);
-        return themes("Themes", new ArrayList<Object>(Themes.ALL), y);
+        return themes("Themes", others, y);
     }
 
     private float themes(String title, List<Object> entries, float y) {
@@ -458,6 +542,12 @@ public final class SkyMenu {
                 config.deletePreset(preset);
                 return;
             }
+        }
+        // "Match sky" and "Custom" are always near the top.
+        if ((preset != null || entry instanceof Theme) && (over || config.starredThemes.contains(id))) {
+            float size = modern ? 20 : 12;
+            right -= size;
+            star(config.starredThemes, id, right, y + h / 2 - size / 2, size);
         }
         text(fit(themeLabel(entry), right - labelX, 12.5F, chosen), labelX, y + h / 2, 12.5F, chosen, chosen || over ? WHITE : 0xFFC8C8D2);
         if (click(x, y, w, h)) {
@@ -652,9 +742,23 @@ public final class SkyMenu {
         option("Nether", config.nether, v -> config.nether = v);
         option("The End", config.end, v -> config.end = v);
         section("Menu");
+        slider("Menu size", 0.5F, 1.5F, newScale > 0.0F ? newScale : config.menuScale, v -> newScale = v, SkyMenu::percent);
+        centerButton();
         option(modern ? "Minecraft style menu" : "MC style", config.minecraftMenu, v -> config.minecraftMenu = v);
         finishRow();
         return flowY;
+    }
+
+    private void centerButton() {
+        float w = modern ? panelW - pad * 2 : (panelW - pad * 2 - gap) / 2;
+        float h = modern ? 36 : 20;
+        float x = panelX + pad + flowColumn * (w + gap);
+        float y = flowY;
+        advance(h);
+        if (button(x, y, w, h, modern ? "Move menu to the center" : "Center menu", config.menuX != 0.5F || config.menuY != 0.5F)) {
+            config.menuX = 0.5F;
+            config.menuY = 0.5F;
+        }
     }
 
     private void finishRow() {
@@ -1064,6 +1168,44 @@ public final class SkyMenu {
             host.texture(key, size, size, pixels);
         }
         host.image(key, px(centerX) - size / 2, px(centerY) - size / 2, size, size, 0, 0, size, size, color);
+    }
+
+    /** A five-pointed star, or only its edge. */
+    private void starShape(float centerX, float centerY, boolean filled, int color) {
+        int size = Math.max(px(modern ? 14 : 9), 7);
+        String key = "star" + size + filled;
+        if (shapes.put(key, true) == null) {
+            int[] pixels = new int[size * size];
+            float middle = size / 2.0F;
+            float edge = Math.max(size * 0.09F, 0.9F);
+            for (int i = 0; i < pixels.length; i++) {
+                float cover = 0.0F;
+                for (int sample = 0; sample < 16; sample++) {
+                    float dx = i % size + (sample % 4 + 0.5F) / 4 - middle;
+                    float dy = i / size + (sample / 4 + 0.5F) / 4 - middle * 1.05F;
+                    float depth = starDepth(dx, dy, middle);
+                    if (depth >= 0.0F && (filled || depth < edge)) {
+                        cover += 1 / 16.0F;
+                    }
+                }
+                pixels[i] = Math.round(cover * 255.0F) << 24 | 0xFFFFFF;
+            }
+            host.texture(key, size, size, pixels);
+        }
+        host.image(key, Math.round(centerX * unit - size / 2.0F), Math.round(centerY * unit - size / 2.0F), size, size, 0, 0, size, size, color);
+    }
+
+    /** Distance from a point inside the star to its edge; negative outside. The first tip points up. */
+    private static float starDepth(float dx, float dy, float radius) {
+        double fifth = Math.PI * 2 / 5;
+        double angle = Math.atan2(dx, -dy);
+        // Folded onto half of one arm: from the tip at 0 to the notch at 36 degrees.
+        angle = Math.abs(angle - Math.round(angle / fifth) * fifth);
+        double distance = Math.sqrt(dx * dx + dy * dy);
+        double px = distance * Math.cos(angle), py = distance * Math.sin(angle);
+        double nx = radius * 0.45 * Math.cos(fifth / 2), ny = radius * 0.45 * Math.sin(fifth / 2);
+        double ex = nx - radius, ey = ny;
+        return (float) ((ey * (radius - px) + ex * py) / Math.sqrt(ex * ex + ey * ey));
     }
 
     /** How much of a pixel lies inside a rounded rectangle, 0 to 255. */
