@@ -35,21 +35,7 @@ Each folder is its own Gradle project. The code, shaders and fonts both mods use
 
 The jars end up in `build/libs`. On 1.8.9, use the one without `-dev`.
 
-### Tests
-
-Both tests open a real client, click through the menu, check every sky and save screenshots.
-
-- 26.3: `./gradlew runClientGameTest`. Add `-PgraphicsBackend=vulkan`, `-PtestPart=skies|menus|player|hand`, or `-PtestMods=<folder>` to test next to other mods.
-- 1.8.9: `./gradlew build -PclientTest` makes a jar that runs the test by itself and then quits. Do not share that jar.
-
 ## Add a sky or theme
 
 - **Sky:** write a function in `common/shaders/skies.glsl` and add it to the end of the `STYLE` list there, then add an entry at the same position in `SkyStyle.java`. Shared shaders have to stay within GLSL 1.20.
 - **Theme:** add a line to `Themes.java`.
-
-## Credits
-
-- Flow follows the look of OpenNebula's main menu, which uses [GradientFlow by hahnzhu](https://www.shadertoy.com/view/wdyczG) (CC BY-NC-SA 3.0). The code here is a new 3D version of the same idea; keep this credit and treat Flow as non-commercial.
-- Many of the theme colors come from the OpenB4 client.
-- The hand chams were inspired by OpenNebula's.
-- The menu font is [Inter](https://github.com/rsms/inter), under the [SIL Open Font License](common/fonts/OFL.txt).

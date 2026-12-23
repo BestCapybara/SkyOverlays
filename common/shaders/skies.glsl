@@ -11,6 +11,7 @@ vec3 ramp(float x) {
 }
 
 // Broad folds of two colors that turn around a slow noise field.
+// Inspired by GradientFlow by hahnzhu (https://www.shadertoy.com/view/wdyczG, CC BY-NC-SA 3.0).
 vec4 flow(vec3 d, float t, float s) {
     float turn = noise(d * 0.8 * s + vec3(0.0, t * 0.07, 11.0));
     vec3 q = d;
