@@ -24,7 +24,7 @@ import net.minecraftforge.fml.common.gameevent.TickEvent;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-@Mod(modid = "skyoverlays", name = "Sky Overlays", version = "1.3.0+1.8.9", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]",
+@Mod(modid = "skyoverlays", name = "Sky Overlays", version = "1.4.0+1.8.9", clientSideOnly = true, acceptedMinecraftVersions = "[1.8.9]",
     guiFactory = "dev.skyoverlays.forge.ModListConfig")
 public final class SkyOverlaysForge {
     static final Logger LOGGER = LogManager.getLogger("Sky Overlays");
@@ -48,6 +48,7 @@ public final class SkyOverlaysForge {
         ClientRegistry.registerKeyBinding(next);
         ClientCommandHandler.instance.registerCommand(new OpenCommand());
         MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(new PlayerPaint());
     }
 
     public static SkyConfig config() {

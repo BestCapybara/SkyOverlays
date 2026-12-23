@@ -84,11 +84,14 @@ public final class SkyClientTest {
         chat("/tp @a 0 8 0 40 -12");
         Thread.sleep(1500);
 
-        if (!part.equals("menus")) {
+        if (part.equals("all") || part.equals("skies")) {
             skies(config);
         }
-        if (!part.equals("skies")) {
+        if (part.equals("all") || part.equals("menus")) {
             menus(config);
+        }
+        if (part.equals("all") || part.equals("player")) {
+            player(config);
         }
     }
 
@@ -160,6 +163,62 @@ public final class SkyClientTest {
         }
     }
 
+    private void player(SkyConfig config) throws Exception {
+        chat("/gamemode 1");
+        chat("/tp @a 0 4 0 40 10");
+        chat("/replaceitem entity @p slot.armor.head minecraft:skull 1 3");
+        chat("/replaceitem entity @p slot.armor.chest minecraft:diamond_chestplate 1 0 {ench:[{id:0,lvl:1}]}");
+        chat("/replaceitem entity @p slot.armor.legs minecraft:leather_leggings");
+        chat("/replaceitem entity @p slot.armor.feet minecraft:iron_boots");
+        config.style = SkyStyle.NEBULA;
+        mc.gameSettings.thirdPersonView = 1;
+        mc.gameSettings.hideGUI = true;
+        Thread.sleep(2500);
+        BufferedImage plain = shot("player-off");
+        config.paintCape = true;
+        Thread.sleep(300);
+        BufferedImage cape = shot("player-cape");
+        check(middle(plain, cape) > 0.01, "The cape was not painted");
+        config.paintArmor = true;
+        BufferedImage armor = shot("player-cape-armor");
+        check(middle(cape, armor) > 0.004, "The armor was not painted");
+        config.paintBody = true;
+        shot("player-all");
+        config.playerPattern = SkyConfig.Pattern.SCREEN;
+        shot("player-all-screen");
+        config.playerPattern = SkyConfig.Pattern.MODEL;
+        mc.gameSettings.thirdPersonView = 2;
+        shot("player-front");
+        chat("/clear");
+        Thread.sleep(800);
+        shot("player-body-front");
+        config.playerMatchesSky = false;
+        config.playerStyle = SkyStyle.INFERNO;
+        config.playerPalette = "OCEAN";
+        shot("player-own-look");
+        config.playerMatchesSky = true;
+        mc.gameSettings.thirdPersonView = 1;
+        chat("/time set 18000");
+        Thread.sleep(800);
+        shot("player-night-glow");
+        config.playerGlow = false;
+        config.playerOutline = false;
+        shot("player-night-dark");
+        config.playerGlow = config.playerOutline = true;
+        chat("/gamemode 0");
+        chat("/time set 6000");
+        Thread.sleep(800);
+        run(() -> mc.displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(mc.thePlayer)));
+        Thread.sleep(700);
+        shot("player-inventory");
+        run(() -> mc.displayGuiScreen(null));
+        config.paintCape = config.paintArmor = config.paintBody = false;
+        BufferedImage after = shot("player-off-again");
+        check(difference(after, shot("player-off-again-2")) < 0.05, "Something is left over");
+        mc.gameSettings.thirdPersonView = 0;
+        mc.gameSettings.hideGUI = false;
+    }
+
     private void menus(SkyConfig config) throws Exception {
         config.style = SkyStyle.FLOW;
         call(() -> {
@@ -205,7 +264,7 @@ public final class SkyClientTest {
         click(110, 230);
         check(config.style == SkyStyle.STORM, "Search then click chose " + config.style);
 
-        click(200, 94);
+        click(160, 94);
         Thread.sleep(500);
         shot("menu-colors");
         // The second theme
@@ -255,6 +314,22 @@ public final class SkyClientTest {
         shot("menu-theme-search");
         config.palette = SkyConfig.MATCH_SKY;
 
+        // The player tab, first with the sky's own look, then with another
+        click(243, 94);
+        Thread.sleep(500);
+        shot("menu-player");
+        for (int row = 0; row < 3; row++) {
+            click(200, 173 + row * 44);
+        }
+        check(config.paintCape && config.paintArmor && config.paintBody, "The player switches did nothing");
+        click(200, 331);
+        check(!config.playerMatchesSky, "The match switch did nothing");
+        robot.mouseWheel(7);
+        Thread.sleep(1200);
+        shot("menu-player-own");
+        config.playerMatchesSky = true;
+        config.paintCape = config.paintArmor = config.paintBody = false;
+
         click(320, 94);
         Thread.sleep(500);
         shot("menu-options");
@@ -278,7 +353,7 @@ public final class SkyClientTest {
         shot("minecraft-skies");
         clickGui(60, 85);
         check(config.style == SkyStyle.FLOW, "Minecraft menu chose " + config.style);
-        clickGui(112, 28);
+        clickGui(85, 28);
         clickGui(100, 50);
         for (int i = 0; i < 7; i++) {
             key(KeyEvent.VK_BACK_SPACE);
@@ -443,12 +518,21 @@ public final class SkyClientTest {
         }
     }
 
+    /** Only where the player stands in third person. */
+    private static double middle(BufferedImage a, BufferedImage b) {
+        return difference(a, b, 0.4, 0.6, 0.3, 0.8);
+    }
+
     /** Mean difference per channel, 0 to 1, over the upper half of the picture. */
     private static double difference(BufferedImage a, BufferedImage b) {
+        return difference(a, b, 0.0, 1.0, 0.0, 0.5);
+    }
+
+    private static double difference(BufferedImage a, BufferedImage b, double x0, double x1, double y0, double y1) {
         long sum = 0;
         int count = 0;
-        for (int y = 0; y < a.getHeight() / 2; y += 4) {
-            for (int x = 0; x < a.getWidth(); x += 4) {
+        for (int y = (int) (a.getHeight() * y0); y < a.getHeight() * y1; y += 4) {
+            for (int x = (int) (a.getWidth() * x0); x < a.getWidth() * x1; x += 4) {
                 int p = a.getRGB(x, y);
                 int q = b.getRGB(x, y);
                 for (int shift = 0; shift < 24; shift += 8) {

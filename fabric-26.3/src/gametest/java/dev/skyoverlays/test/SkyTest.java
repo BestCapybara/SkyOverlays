@@ -49,11 +49,14 @@ public final class SkyTest implements FabricClientGameTest {
 
             // -PtestPart=skies or menus runs half of the test, so both can run at once.
             String part = System.getProperty("skyoverlays.testPart", "all");
-            if (!part.equals("menus")) {
+            if (part.equals("all") || part.equals("skies")) {
                 testSkies(config, world);
             }
-            if (!part.equals("skies")) {
+            if (part.equals("all") || part.equals("menus")) {
                 testMenus(config);
+            }
+            if (part.equals("all") || part.equals("player")) {
+                testPlayer(config, world);
             }
         }
     }
@@ -98,6 +101,64 @@ public final class SkyTest implements FabricClientGameTest {
         config.nether = false;
         shot("nether-off");
         config.nether = true;
+    }
+
+    private void testPlayer(SkyConfig config, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamemode creative @a");
+        world.getServer().runCommand("tp @a 0 -60 0 40 10");
+        world.getServer().runCommand("item replace entity @a armor.head with player_head");
+        world.getServer().runCommand("item replace entity @a armor.chest with diamond_chestplate[enchantments={protection:1}]");
+        world.getServer().runCommand("item replace entity @a armor.legs with leather_leggings");
+        world.getServer().runCommand("item replace entity @a armor.feet with iron_boots");
+        config.style = SkyStyle.NEBULA;
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F1);
+        context.waitTicks(30);
+        Path plain = shot("player-off");
+        config.paintCape = true;
+        Path cape = shot("player-cape");
+        check(middle(plain, cape) > 0.01, "The cape was not painted");
+        context.waitTicks(20);
+        config.paintArmor = true;
+        Path armor = shot("player-cape-armor");
+        check(middle(cape, armor) > 0.004, "The armor was not painted");
+        config.paintBody = true;
+        shot("player-all");
+        config.playerPattern = SkyConfig.Pattern.SCREEN;
+        shot("player-all-screen");
+        config.playerPattern = SkyConfig.Pattern.MODEL;
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_FRONT));
+        shot("player-front");
+        world.getServer().runCommand("item replace entity @a armor.head with air");
+        world.getServer().runCommand("item replace entity @a armor.chest with air");
+        world.getServer().runCommand("item replace entity @a armor.legs with air");
+        context.waitTicks(10);
+        shot("player-body-front");
+        config.playerMatchesSky = false;
+        config.playerStyle = SkyStyle.INFERNO;
+        config.playerPalette = "OCEAN";
+        shot("player-own-look");
+        config.playerMatchesSky = true;
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.THIRD_PERSON_BACK));
+        world.getServer().runCommand("time set midnight");
+        context.waitTicks(10);
+        shot("player-night-glow");
+        config.playerGlow = false;
+        config.playerOutline = false;
+        shot("player-night-dark");
+        config.playerGlow = config.playerOutline = true;
+        world.getServer().runCommand("item replace entity @a armor.chest with elytra");
+        context.waitTicks(10);
+        shot("player-elytra");
+        world.getServer().runCommand("gamemode survival @a");
+        context.waitTicks(10);
+        context.setScreen(() -> new net.minecraft.client.gui.screens.inventory.InventoryScreen(net.minecraft.client.Minecraft.getInstance().player));
+        context.waitTicks(5);
+        shot("player-inventory");
+        context.setScreen(() -> null);
+        context.getInput().pressKey(com.mojang.blaze3d.platform.InputConstants.KEY_F1);
+        config.paintCape = config.paintArmor = config.paintBody = false;
+        context.runOnClient(client -> client.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON));
     }
 
     private void testMenus(SkyConfig config) {
@@ -149,7 +210,7 @@ public final class SkyTest implements FabricClientGameTest {
         click(110, 230);
         check(config.style == SkyStyle.STORM, "Search then click chose " + config.style);
 
-        click(200, 94);
+        click(160, 94);
         context.waitTicks(10);
         shot("menu-colors");
         // The second theme
@@ -215,6 +276,22 @@ public final class SkyTest implements FabricClientGameTest {
         shot("menu-rainbow");
         config.palette = SkyConfig.MATCH_SKY;
 
+        // The player tab, first with the sky's own look, then with another
+        click(243, 94);
+        context.waitTicks(10);
+        shot("menu-player");
+        for (int row = 0; row < 3; row++) {
+            click(200, 173 + row * 44);
+        }
+        check(config.paintCape && config.paintArmor && config.paintBody, "The player switches did nothing");
+        click(200, 331);
+        check(!config.playerMatchesSky, "The match switch did nothing");
+        context.getInput().scroll(-7);
+        context.waitTicks(20);
+        shot("menu-player-own");
+        config.playerMatchesSky = true;
+        config.paintCape = config.paintArmor = config.paintBody = false;
+
         click(320, 94);
         context.waitTicks(10);
         shot("menu-options");
@@ -242,7 +319,7 @@ public final class SkyTest implements FabricClientGameTest {
         shot("minecraft-skies-all");
         clickGui(60, 85);
         check(config.style == SkyStyle.FLOW, "Minecraft menu chose " + config.style);
-        clickGui(112, 28);
+        clickGui(85, 28);
         clickGui(100, 50);
         for (int i = 0; i < 7; i++) {
             context.getInput().pressKey(InputConstants.KEY_BACKSPACE);
@@ -349,14 +426,23 @@ public final class SkyTest implements FabricClientGameTest {
         }
     }
 
+    /** Only where the player stands in third person. */
+    private static double middle(Path a, Path b) {
+        return difference(a, b, 0.4, 0.6, 0.3, 0.8);
+    }
+
     /** Mean difference per channel, 0 to 1, over the upper half of the picture. */
     private static double difference(Path a, Path b) {
+        return difference(a, b, 0.0, 1.0, 0.0, 0.5);
+    }
+
+    private static double difference(Path a, Path b, double x0, double x1, double y0, double y1) {
         try (InputStream inA = Files.newInputStream(a); InputStream inB = Files.newInputStream(b);
              NativeImage left = NativeImage.read(inA); NativeImage right = NativeImage.read(inB)) {
             long sum = 0;
             int count = 0;
-            for (int y = 0; y < left.getHeight() / 2; y += 4) {
-                for (int x = 0; x < left.getWidth(); x += 4) {
+            for (int y = (int) (left.getHeight() * y0); y < left.getHeight() * y1; y += 4) {
+                for (int x = (int) (left.getWidth() * x0); x < left.getWidth() * x1; x += 4) {
                     int p = left.getPixel(x, y);
                     int q = right.getPixel(x, y);
                     for (int shift = 0; shift < 24; shift += 8) {

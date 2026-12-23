@@ -27,7 +27,7 @@ public final class SkyMenu {
     }
 
     private enum Tab {
-        SKIES("Skies"), COLORS("Colors"), OPTIONS("Options");
+        SKIES("Skies"), COLORS("Colors"), PLAYER("Player"), OPTIONS("Options");
 
         final String label;
 
@@ -203,6 +203,7 @@ public final class SkyMenu {
         switch (tab) {
             case SKIES: end = skies(start); break;
             case COLORS: end = colors(start); break;
+            case PLAYER: end = player(start); break;
             default: end = options(start); break;
         }
         unclip();
@@ -274,13 +275,13 @@ public final class SkyMenu {
         float w = panelW - pad * 2;
         if (!modern) {
             text("Sky Overlays", x + 1, panelY + 10, 0, true, WHITE);
-            float third = (w - gap * 2) / 3;
+            float each = (w - gap * (Tab.values().length - 1)) / Tab.values().length;
             for (Tab t : Tab.values()) {
-                if (button(x + t.ordinal() * (third + gap), panelY + 18, third, 20, t.label, t != tab)) {
+                if (button(x + t.ordinal() * (each + gap), panelY + 18, each, 20, t.label, t != tab)) {
                     openTab(t);
                 }
             }
-            return tab == Tab.OPTIONS ? panelY + 42 : searchField(x, panelY + 42, w, 16) + 4;
+            return !searchable() ? panelY + 42 : searchField(x, panelY + 42, w, 16) + 4;
         }
 
         text("Sky Overlays", x + 4, panelY + 31, 19, true, WHITE);
@@ -297,19 +298,23 @@ public final class SkyMenu {
 
         float y = panelY + 60;
         box(x, y, w, 36, 11, SURFACE);
-        float third = (w - 6) / 3;
+        float each = (w - 6) / Tab.values().length;
         float slide = fade("tab", tab.ordinal());
-        box(x + 3 + slide * third, y + 3, third, 30, 9, accent);
+        box(x + 3 + slide * each, y + 3, each, 30, 9, accent);
         for (Tab t : Tab.values()) {
-            float tx = x + 3 + t.ordinal() * third;
-            int color = t == tab ? onAccent() : inside(tx, y, third, 36) ? WHITE : MUTED;
-            centered(t.label, tx + third / 2, y + 18, 13, true, color);
-            if (click(tx, y, third, 36)) {
+            float tx = x + 3 + t.ordinal() * each;
+            int color = t == tab ? onAccent() : inside(tx, y, each, 36) ? WHITE : MUTED;
+            centered(t.label, tx + each / 2, y + 18, 13, true, color);
+            if (click(tx, y, each, 36)) {
                 openTab(t);
             }
         }
         y += 36 + 10;
-        return tab == Tab.OPTIONS ? y + 2 : searchField(x, y, w, 32) + 10;
+        return !searchable() ? y + 2 : searchField(x, y, w, 32) + 10;
+    }
+
+    private boolean searchable() {
+        return tab == Tab.SKIES || tab == Tab.COLORS || tab == Tab.PLAYER && !config.playerMatchesSky;
     }
 
     private void openTab(Tab next) {
@@ -320,7 +325,7 @@ public final class SkyMenu {
 
     private float searchField(float x, float y, float w, float h) {
         String key = "search" + tab;
-        String text = field(key, x, y, w, h, null, tab == Tab.SKIES ? "Search skies" : "Search themes", 30);
+        String text = field(key, x, y, w, h, null, tab == Tab.SKIES ? "Search skies" : tab == Tab.COLORS ? "Search themes" : "Search skies and themes", 30);
         if (!text.isEmpty() && focus.equals(key)) {
             // Results change while typing, so start from the top.
             scrollTarget[tab.ordinal()] = Math.min(scrollTarget[tab.ordinal()], scroll[tab.ordinal()]);
@@ -372,7 +377,7 @@ public final class SkyMenu {
             if (!visible(cy, cellH)) {
                 continue;
             }
-            boolean chosen = config.style == style;
+            boolean chosen = (tab == Tab.PLAYER ? config.playerStyle : config.style) == style;
             boolean over = inside(x, cy, w, cellH);
             if (modern) {
                 host.sky(style, px(x), px(cy), px(x + w) - px(x), px(cy + imageH) - px(cy), px(12));
@@ -397,9 +402,16 @@ public final class SkyMenu {
                 star(config.starredSkies, style.name(), sx, cy + inset, size);
             }
             if (click(x, cy, w, cellH)) {
-                config.style = style;
-                config.enabled = true;
+                if (tab == Tab.PLAYER) {
+                    config.playerStyle = style;
+                } else {
+                    config.style = style;
+                    config.enabled = true;
+                }
             }
+        }
+        if (shown == 0 && tab == Tab.PLAYER) {
+            return y;
         }
         if (shown == 0) {
             centered("No sky with that name", panelX + panelW / 2, y + 30, 13, false, MUTED);
@@ -449,6 +461,10 @@ public final class SkyMenu {
             }
         }
 
+        return themeLists(y, searching);
+    }
+
+    private float themeLists(float y, boolean searching) {
         List<Object> favorites = new ArrayList<>();
         List<Object> mine = new ArrayList<>();
         List<Object> others = new ArrayList<>();
@@ -507,8 +523,8 @@ public final class SkyMenu {
         String id = preset != null ? SkyConfig.presetId(preset.name) : entry instanceof Theme ? ((Theme) entry).id : (String) entry;
         int[] colors = preset != null ? preset.colors
             : entry instanceof Theme ? ((Theme) entry).colors()
-            : entry.equals(SkyConfig.CUSTOM) ? config.customColors : Themes.get(config.style.theme).colors();
-        boolean chosen = config.palette.equals(id);
+            : entry.equals(SkyConfig.CUSTOM) ? config.customColors : Themes.get((tab == Tab.PLAYER ? config.playerStyle : config.style).theme).colors();
+        boolean chosen = (tab == Tab.PLAYER ? config.playerPalette : config.palette).equals(id);
         boolean over = inside(x, y, w, h);
 
         float labelX;
@@ -551,8 +567,45 @@ public final class SkyMenu {
         }
         text(fit(themeLabel(entry), right - labelX, 12.5F, chosen), labelX, y + h / 2, 12.5F, chosen, chosen || over ? WHITE : 0xFFC8C8D2);
         if (click(x, y, w, h)) {
-            config.palette = id;
+            if (tab == Tab.PLAYER) {
+                config.playerPalette = id;
+            } else {
+                config.palette = id;
+            }
         }
+    }
+
+    // ---------------------------------------------------------------- player
+
+    private float player(float y) {
+        boolean searching = searchable() && searching();
+        if (!searching) {
+            flowY = y;
+            flowColumn = 0;
+            section("Paint with a sky");
+            option("Cape", config.paintCape, v -> config.paintCape = v);
+            option("Armor", config.paintArmor, v -> config.paintArmor = v);
+            option("Player model", config.paintBody, v -> config.paintBody = v);
+            section("Look");
+            option(modern ? "Match the sky overlay" : "Match sky", config.playerMatchesSky, v -> config.playerMatchesSky = v);
+            choice("Pattern", SkyConfig.Pattern.values(), config.playerPattern, p -> p.label, v -> config.playerPattern = v);
+            slider("Pattern size", 0.4F, 3.0F, config.playerScale, v -> config.playerScale = v, SkyMenu::times);
+            slider("Texture detail", 0.0F, 1.0F, config.playerDetail, v -> config.playerDetail = v, SkyMenu::percent);
+            option(modern ? "Glow in the dark" : "Glow", config.playerGlow, v -> config.playerGlow = v);
+            option("Outline", config.playerOutline, v -> config.playerOutline = v);
+            finishRow();
+            y = flowY;
+        }
+        if (config.playerMatchesSky) {
+            return y;
+        }
+        if (!searching) {
+            flowY = y;
+            section("Sky");
+            y = flowY + (modern ? 0 : 3);
+        }
+        y = skies(y);
+        return themeLists(y, searching);
     }
 
     // ---------------------------------------------------------------- color picker

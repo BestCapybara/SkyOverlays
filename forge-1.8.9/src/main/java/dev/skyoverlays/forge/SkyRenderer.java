@@ -34,6 +34,9 @@ final class SkyRenderer {
     private static final Layer WORLD = new Layer();
     private static final Layer PREVIEW = new Layer();
     private static final Layer BACKDROP = new Layer();
+    private static final int PLAYER_SIZE = 1024;
+    private static final Layer PLAYER = new Layer();
+    private static final Layer PLAYER_PICTURE = new Layer();
 
     private static Program composite;
     private static Boolean supported;
@@ -70,7 +73,9 @@ final class SkyRenderer {
     /** Uses the camera Minecraft has set up. */
     static void drawWorld(SkyStyle style) {
         Minecraft mc = Minecraft.getMinecraft();
-        draw(WORLD, style, 0, 0, mc.displayWidth, mc.displayHeight, SkyOverlaysForge.config().quality.divisor, false, 0, false);
+        SkyConfig config = SkyOverlaysForge.config();
+        SkyClock.advance(config.speed);
+        draw(WORLD, style, config.params(style, mc.displayWidth, mc.displayHeight, false, 0), 0, 0, mc.displayWidth, mc.displayHeight, config.quality.divisor, false, null);
     }
 
     /** A sky from a fixed camera, straight onto the screen. The position counts from the bottom left. */
@@ -78,6 +83,24 @@ final class SkyRenderer {
         if (!supported()) {
             return;
         }
+        SkyConfig config = SkyOverlaysForge.config();
+        SkyClock.advance(config.speed);
+        drawFixed(radius < 0 ? BACKDROP : PREVIEW, style, config.params(style, w, h, true, Math.max(radius, 0)), x, y, w, h, 2, clipped, null);
+    }
+
+    /** The sky that is painted on the player. */
+    static void drawPlayerPicture() {
+        SkyConfig config = SkyOverlaysForge.config();
+        SkyClock.advance(config.speed);
+        drawFixed(PLAYER, config.playerSky(), config.playerParams(PLAYER_SIZE), 0, 0, PLAYER_SIZE, PLAYER_SIZE, Math.max(config.quality.divisor, 2), false, PLAYER_PICTURE);
+    }
+
+    /** -1 until there is a picture. */
+    static int playerTexture() {
+        return supported() ? PLAYER_PICTURE.texture : -1;
+    }
+
+    private static void drawFixed(Layer layer, SkyStyle style, float[] params, int x, int y, int w, int h, int divisor, boolean clipped, Layer target) {
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.pushMatrix();
         GlStateManager.loadIdentity();
@@ -87,7 +110,7 @@ final class SkyRenderer {
         GlStateManager.loadIdentity();
         GlStateManager.rotate((float) Math.toDegrees(style.previewPitch), 1.0F, 0.0F, 0.0F);
         GlStateManager.rotate((float) Math.toDegrees(style.previewYaw), 0.0F, 1.0F, 0.0F);
-        draw(radius < 0 ? BACKDROP : PREVIEW, style, x, y, w, h, 2, true, Math.max(radius, 0), clipped);
+        draw(layer, style, params, x, y, w, h, divisor, clipped, target);
         GlStateManager.popMatrix();
         GlStateManager.matrixMode(GL11.GL_PROJECTION);
         GlStateManager.popMatrix();
@@ -106,7 +129,8 @@ final class SkyRenderer {
         return true;
     }
 
-    private static void draw(Layer layer, SkyStyle style, int x, int y, int w, int h, int divisor, boolean preview, int radius, boolean clipped) {
+    /** Onto the screen, or into a target of its own. */
+    private static void draw(Layer layer, SkyStyle style, float[] params, int x, int y, int w, int h, int divisor, boolean clipped, Layer target) {
         Program base = BASE.get(style);
         if (base == null) {
             base = new Program("#define STYLE " + style.ordinal() + "\n", "skies.glsl", "base.fsh");
@@ -118,9 +142,6 @@ final class SkyRenderer {
         if (!supported) {
             return;
         }
-        SkyConfig config = SkyOverlaysForge.config();
-        SkyClock.advance(config.speed);
-        float[] params = config.params(style, w, h, preview, radius);
         params[17] = x;
         params[18] = y;
 
@@ -139,10 +160,10 @@ final class SkyRenderer {
         base.use(params);
         cube();
 
-        if (OpenGlHelper.isFramebufferEnabled()) {
-            mc.getFramebuffer().bindFramebuffer(false);
+        if (target != null) {
+            target.bind(w, h);
         } else {
-            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, 0);
+            bindScreen(mc);
         }
         GlStateManager.viewport(x, y, w, h);
         if (clipped) {
@@ -156,11 +177,22 @@ final class SkyRenderer {
         composite.use(params);
         cube();
         OpenGlHelper.glUseProgram(0);
+        if (target != null) {
+            bindScreen(mc);
+        }
         GlStateManager.viewport(0, 0, mc.displayWidth, mc.displayHeight);
         GlStateManager.tryBlendFuncSeparate(770, 771, 1, 0);
         GlStateManager.enableAlpha();
         GlStateManager.enableDepth();
         GlStateManager.enableCull();
+    }
+
+    private static void bindScreen(Minecraft mc) {
+        if (OpenGlHelper.isFramebufferEnabled()) {
+            mc.getFramebuffer().bindFramebuffer(false);
+        } else {
+            OpenGlHelper.glBindFramebuffer(OpenGlHelper.GL_FRAMEBUFFER, 0);
+        }
     }
 
     private static void cube() {
@@ -184,6 +216,20 @@ final class SkyRenderer {
         BACKDROP.close();
     }
 
+    /** For shaders with settings of their own; -1 if they do not work here. */
+    static int link(String vertex, String... fragments) {
+        try {
+            StringBuilder fragment = new StringBuilder("#version 120\n");
+            for (String part : fragments) {
+                fragment.append(Program.read(part)).append('\n');
+            }
+            return Program.join(Program.read(vertex), fragment.toString());
+        } catch (IOException e) {
+            SkyOverlaysForge.LOGGER.error("The shader for the player does not work on this computer, so the player is not painted", e);
+            return -1;
+        }
+    }
+
     private static final class Program {
         private final int[] locations = new int[UNIFORMS.length];
         private int id;
@@ -195,17 +241,7 @@ final class SkyRenderer {
                 for (String common : new String[]{"params.glsl", "hash.glsl", "noise.glsl", parts[0], parts[1]}) {
                     fragment.append(read(common)).append('\n');
                 }
-                int vertexShader = compile(GL20.GL_VERTEX_SHADER, read("view.vsh"));
-                int fragmentShader = compile(GL20.GL_FRAGMENT_SHADER, fragment.toString());
-                id = GL20.glCreateProgram();
-                GL20.glAttachShader(id, vertexShader);
-                GL20.glAttachShader(id, fragmentShader);
-                GL20.glLinkProgram(id);
-                GL20.glDeleteShader(vertexShader);
-                GL20.glDeleteShader(fragmentShader);
-                if (GL20.glGetProgrami(id, GL20.GL_LINK_STATUS) == 0) {
-                    throw new IOException(GL20.glGetProgramInfoLog(id, 4096));
-                }
+                id = join(read("view.vsh"), fragment.toString());
                 for (int i = 0; i < UNIFORMS.length; i++) {
                     locations[i] = GL20.glGetUniformLocation(id, UNIFORMS[i]);
                 }
@@ -213,6 +249,21 @@ final class SkyRenderer {
                 SkyOverlaysForge.LOGGER.error("A sky shader does not work on this computer, turning the overlay off", e);
                 supported = false;
             }
+        }
+
+        private static int join(String vertex, String fragment) throws IOException {
+            int vertexShader = compile(GL20.GL_VERTEX_SHADER, vertex);
+            int fragmentShader = compile(GL20.GL_FRAGMENT_SHADER, fragment);
+            int program = GL20.glCreateProgram();
+            GL20.glAttachShader(program, vertexShader);
+            GL20.glAttachShader(program, fragmentShader);
+            GL20.glLinkProgram(program);
+            GL20.glDeleteShader(vertexShader);
+            GL20.glDeleteShader(fragmentShader);
+            if (GL20.glGetProgrami(program, GL20.GL_LINK_STATUS) == 0) {
+                throw new IOException(GL20.glGetProgramInfoLog(program, 4096));
+            }
+            return program;
         }
 
         private static String read(String name) throws IOException {

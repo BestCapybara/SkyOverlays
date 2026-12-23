@@ -35,6 +35,22 @@ public final class SkyConfig {
         }
     }
 
+    /** What the pattern on the player is fixed to. */
+    public enum Pattern {
+        MODEL("Model"), SCREEN("Screen");
+
+        public final String label;
+
+        Pattern(String label) {
+            this.label = label;
+        }
+    }
+
+    /** What of the player can be painted with a sky. */
+    public enum Part {
+        CAPE, ARMOR, BODY
+    }
+
     /** A theme the player made and named. */
     public static final class Preset {
         public String name;
@@ -80,6 +96,18 @@ public final class SkyConfig {
     public boolean overworld = true;
     public boolean nether = true;
     public boolean end = true;
+    /** Which parts of the player are painted, and with what. */
+    public boolean paintCape = false;
+    public boolean paintArmor = false;
+    public boolean paintBody = false;
+    public boolean playerMatchesSky = true;
+    public SkyStyle playerStyle = SkyStyle.NEBULA;
+    public String playerPalette = MATCH_SKY;
+    public Pattern playerPattern = Pattern.MODEL;
+    public float playerScale = 1.0F;
+    public float playerDetail = 0.35F;
+    public boolean playerGlow = true;
+    public boolean playerOutline = true;
     public boolean minecraftMenu = false;
     public float menuScale = 1.0F;
     /** Where the menu is, from 0 (left, top) to 1 (right, bottom). */
@@ -87,7 +115,7 @@ public final class SkyConfig {
     public float menuY = 0.5F;
     /** The tab that was open, and how far down each one was. */
     public int menuTab = 0;
-    public float[] menuScroll = new float[3];
+    public float[] menuScroll = new float[4];
 
     public static SkyConfig load(Path file) {
         SkyConfig config = null;
@@ -127,9 +155,12 @@ public final class SkyConfig {
         if (starredSkies == null) starredSkies = fresh.starredSkies;
         if (starredThemes == null) starredThemes = fresh.starredThemes;
         presets.removeIf(p -> p == null || p.name == null || p.colors == null || p.colors.length != 4);
-        if (palette == null || !palette.equals(MATCH_SKY) && !palette.equals(CUSTOM) && Themes.get(palette) == null && activePreset() == null) {
-            palette = MATCH_SKY;
-        }
+        if (!exists(palette)) palette = MATCH_SKY;
+        if (!exists(playerPalette)) playerPalette = MATCH_SKY;
+        if (playerStyle == null) playerStyle = fresh.playerStyle;
+        if (playerPattern == null) playerPattern = fresh.playerPattern;
+        playerScale = clamp(playerScale, 0.4F, 3.0F);
+        playerDetail = clamp(playerDetail, 0.0F, 1.0F);
         opacity = clamp(opacity, 0.0F, 1.0F);
         speed = clamp(speed, 0.0F, 4.0F);
         brightness = clamp(brightness, 0.2F, 2.0F);
@@ -138,11 +169,15 @@ public final class SkyConfig {
         menuScale = clamp(menuScale, 0.5F, 1.5F);
         menuX = clamp(menuX, 0.0F, 1.0F);
         menuY = clamp(menuY, 0.0F, 1.0F);
-        menuTab = Math.max(0, Math.min(menuTab, 2));
-        if (menuScroll == null || menuScroll.length != 3) menuScroll = fresh.menuScroll;
-        for (int i = 0; i < 3; i++) {
+        menuTab = Math.max(0, Math.min(menuTab, 3));
+        if (menuScroll == null || menuScroll.length != 4) menuScroll = fresh.menuScroll;
+        for (int i = 0; i < 4; i++) {
             menuScroll[i] = clamp(menuScroll[i], 0.0F, 100000.0F);
         }
+    }
+
+    private boolean exists(String id) {
+        return id != null && (id.equals(MATCH_SKY) || id.equals(CUSTOM) || Themes.get(id) != null || preset(id) != null);
     }
 
     /** NaN becomes the lower bound. */
@@ -156,9 +191,13 @@ public final class SkyConfig {
 
     /** The saved preset in use, or null. */
     public Preset activePreset() {
-        if (palette.startsWith(PRESET)) {
+        return preset(palette);
+    }
+
+    private Preset preset(String id) {
+        if (id.startsWith(PRESET)) {
             for (Preset preset : presets) {
-                if (presetId(preset.name).equals(palette)) {
+                if (presetId(preset.name).equals(id)) {
                     return preset;
                 }
             }
@@ -181,6 +220,9 @@ public final class SkyConfig {
         // The name can change between upper and lower case; the star stays.
         String oldId = presetId(saved.name);
         starredThemes.replaceAll(id -> id.equals(oldId) ? presetId(name) : id);
+        if (playerPalette.equals(oldId)) {
+            playerPalette = presetId(name);
+        }
         saved.name = name;
         saved.colors = customColors.clone();
         palette = presetId(name);
@@ -193,19 +235,53 @@ public final class SkyConfig {
             palette = CUSTOM;
         }
         presets.remove(preset);
+        if (playerPalette.equals(presetId(preset.name))) {
+            playerPalette = MATCH_SKY;
+        }
         starredThemes.remove(presetId(preset.name));
     }
 
     public int[] colors(SkyStyle forStyle) {
-        if (palette.equals(CUSTOM)) {
+        return colors(palette, forStyle);
+    }
+
+    private int[] colors(String id, SkyStyle forStyle) {
+        if (id.equals(CUSTOM)) {
             return customColors.clone();
         }
-        Preset preset = activePreset();
+        Preset preset = preset(id);
         if (preset != null) {
             return preset.colors.clone();
         }
-        Theme theme = Themes.get(palette);
+        Theme theme = Themes.get(id);
         return (theme != null ? theme : Themes.get(forStyle.theme)).colors();
+    }
+
+    public boolean paints(Part part) {
+        switch (part) {
+            case CAPE: return paintCape;
+            case ARMOR: return paintArmor;
+            default: return paintBody;
+        }
+    }
+
+    public boolean paintsPlayer() {
+        return paintCape || paintArmor || paintBody;
+    }
+
+    /** The sky on the player. */
+    public SkyStyle playerSky() {
+        return playerMatchesSky ? style : playerStyle;
+    }
+
+    public int[] playerColors() {
+        return playerMatchesSky ? colors(style) : colors(playerPalette, playerStyle);
+    }
+
+    /** The line around the painted parts, ARGB. */
+    public int playerOutlineColor() {
+        int[] colors = playerColors();
+        return 0xFF000000 | Theme.mix(colors[2], colors[3], 0.5F);
     }
 
     /** What distant terrain fades to, 0 to 1 per channel. */
@@ -233,9 +309,19 @@ public final class SkyConfig {
 
     /** Everything the shaders need. Radius rounds the corners of a preview, in pixels. */
     public float[] params(SkyStyle forStyle, int width, int height, boolean preview, float radius) {
+        return params(forStyle, colors(forStyle), width, height, preview, radius);
+    }
+
+    /** For the picture that is painted on the player. There is no terrain in front of it, so no haze either. */
+    public float[] playerParams(int size) {
+        float[] out = params(playerSky(), playerColors(), size, size, true, 0.0F);
+        out[15] = 0.0F;
+        return out;
+    }
+
+    private float[] params(SkyStyle forStyle, int[] colors, int width, int height, boolean preview, float radius) {
         float[] fog = fogColor(forStyle);
         float[] out = new float[PARAM_VECTORS * 4];
-        int[] colors = colors(forStyle);
         put(out, 0, (float) SkyClock.animated(), (float) SkyClock.elapsed(), scale, preview ? 1.0F : opacity);
         put(out, 1, brightness, forStyle.stars * stars, forStyle.meteors, !preview && blend == Blend.GLOW ? 1.0F : 0.0F);
         put(out, 2, 1.0F / width, 1.0F / height, width, height);

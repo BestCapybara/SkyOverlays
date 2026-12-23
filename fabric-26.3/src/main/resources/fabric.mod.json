@@ -11,6 +11,7 @@
     "modmenu": ["dev.skyoverlays.ModMenuEntry"]
   },
   "mixins": ["skyoverlays.mixins.json"],
+  "accessWidener": "skyoverlays.accesswidener",
   "depends": {
     "fabricloader": ">=0.20.1",
     "minecraft": "~26.3",

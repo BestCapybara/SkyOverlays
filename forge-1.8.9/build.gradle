@@ -39,6 +39,7 @@ if (project.hasProperty('clientTest')) {
 processResources {
     from('../common/shaders') { into 'assets/skyoverlays/shaders' }
     from('../common/fonts') { into 'assets/skyoverlays/fonts' }
+    from('../common/textures') { into 'assets/skyoverlays/textures' }
     inputs.property 'version', project.version
     filesMatching('mcmod.info') { expand 'version': project.version }
 }

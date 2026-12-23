@@ -16,6 +16,10 @@ repositories {
     }
 }
 
+loom {
+    accessWidenerPath = file('src/main/resources/skyoverlays.accesswidener')
+}
+
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     implementation "net.fabricmc:fabric-loader:${project.loader_version}"
@@ -62,6 +66,7 @@ sourceSets.main.java.srcDir '../common/java'
 processResources {
     from('../common/shaders') { into 'assets/skyoverlays/shaders/include' }
     from('../common/fonts') { into 'assets/skyoverlays/fonts' }
+    from('../common/textures') { into 'assets/skyoverlays/textures' }
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') { expand 'version': project.version }
 }

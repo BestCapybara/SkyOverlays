@@ -55,6 +55,8 @@ public final class SkyRenderer {
     private static final Surface WORLD = new Surface("world");
     private static final Map<SkyStyle, Preview> PREVIEWS = new EnumMap<>(SkyStyle.class);
     private static Preview backdrop;
+    private static final int PLAYER_PICTURE = 1024;
+    private static final Preview PLAYER = new Preview("player");
 
     private SkyRenderer() {
     }
@@ -83,7 +85,8 @@ public final class SkyRenderer {
     public static void prepareWorld(RenderTarget screen) {
         SkyConfig config = SkyOverlays.config();
         int divisor = config.quality.divisor;
-        WORLD.drawBase(config.style, screen.width, screen.height, divisor, false, 0,
+        SkyClock.advance(config.speed);
+        WORLD.drawBase(config.style, screen.width, screen.height, divisor, config.params(config.style, screen.width, screen.height, false, 0),
             RenderSystem.getProjectionMatrixBuffer(), RenderSystem.getModelViewMatrixCopy());
     }
 
@@ -112,6 +115,14 @@ public final class SkyRenderer {
         return backdrop.draw(style, width, height, 2, 0);
     }
 
+    /** The sky that is painted on the player. */
+    static TextureTarget playerPicture() {
+        SkyConfig config = SkyOverlays.config();
+        SkyClock.advance(config.speed);
+        PLAYER.draw(config.playerSky(), PLAYER_PICTURE, PLAYER_PICTURE, Math.max(config.quality.divisor, 2), config.playerParams(PLAYER_PICTURE));
+        return PLAYER.image;
+    }
+
     public static void closePreviews() {
         PREVIEWS.values().forEach(Preview::close);
         PREVIEWS.clear();
@@ -123,6 +134,7 @@ public final class SkyRenderer {
 
     public static void close() {
         closePreviews();
+        PLAYER.close();
         WORLD.close();
     }
 
@@ -146,10 +158,8 @@ public final class SkyRenderer {
             this.name = name;
         }
 
-        void drawBase(SkyStyle style, int width, int height, int divisor, boolean preview, int radius,
-                      GpuBufferSlice projection, Matrix4f view) {
-            SkyClock.advance(SkyOverlays.config().speed);
-            writeParams(style, width, height, preview, radius);
+        void drawBase(SkyStyle style, int width, int height, int divisor, float[] values, GpuBufferSlice projection, Matrix4f view) {
+            writeParams(values);
             base = fit(base, "Sky overlay " + name, Math.max(1, width / divisor), Math.max(1, height / divisor), GpuFormat.RGBA16_FLOAT);
             GpuBufferSlice transforms = RenderSystem.getDynamicUniforms().writeTransform(view);
             try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
@@ -176,11 +186,10 @@ public final class SkyRenderer {
             pass.draw(CUBE_VERTICES, 1, 0, 0);
         }
 
-        private void writeParams(SkyStyle style, int width, int height, boolean preview, int radius) {
+        private void writeParams(float[] values) {
             if (params == null) {
                 params = RenderSystem.getDevice().createBuffer(() -> "Sky overlay settings " + name, UNIFORM_COPY_DST, PARAMS_SIZE);
             }
-            float[] values = SkyOverlays.config().params(style, width, height, preview, radius);
             try (MemoryStack stack = MemoryStack.stackPush()) {
                 Std140Builder data = Std140Builder.onStack(stack, PARAMS_SIZE);
                 for (int i = 0; i < values.length; i += 4) {
@@ -215,6 +224,11 @@ public final class SkyRenderer {
         }
 
         GpuTextureView draw(SkyStyle style, int width, int height, int divisor, int radius) {
+            SkyClock.advance(SkyOverlays.config().speed);
+            return draw(style, width, height, divisor, SkyOverlays.config().params(style, width, height, true, radius));
+        }
+
+        GpuTextureView draw(SkyStyle style, int width, int height, int divisor, float[] values) {
             image = fit(image, "Sky overlay " + name, width, height, GpuFormat.RGBA8_UNORM);
             if (projection == null) {
                 projection = RenderSystem.getDevice().createBuffer(() -> "Sky overlay camera " + name, UNIFORM_COPY_DST, PROJECTION_SIZE);
@@ -225,7 +239,7 @@ public final class SkyRenderer {
                     Std140Builder.onStack(stack, PROJECTION_SIZE).putMat4f(matrix).get());
             }
             Matrix4f view = new Matrix4f().rotateX(style.previewPitch).rotateY(style.previewYaw);
-            surface.drawBase(style, width, height, divisor, true, radius, projection.slice(), view);
+            surface.drawBase(style, width, height, divisor, values, projection.slice(), view);
             try (RenderPass pass = RenderSystem.getDevice().createCommandEncoder().createRenderPass(
                 () -> "Sky overlay preview", image.getColorTextureView(), Optional.empty())) {
                 surface.drawComposite(pass, PREVIEW_COMPOSITE, projection.slice(), view);

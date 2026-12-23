@@ -2,6 +2,9 @@
   "required": true,
   "package": "dev.skyoverlays.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["FogRendererMixin", "GameRendererMixin", "LevelRendererMixin", "SkyRendererMixin"],
+  "client": [
+    "AvatarRendererMixin", "CapeLayerMixin", "FogRendererMixin", "GameRendererMixin", "LevelRendererMixin",
+    "LivingEntityRendererMixin", "SkyRendererMixin", "SubmitNodeCollectionMixin"
+  ],
   "injectors": { "defaultRequire": 1 }
 }
